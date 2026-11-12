@@ -1,0 +1,342 @@
+/* Muted internal / system sessions */
+.oc-session-card.is-internal {
+  opacity: 0.62;
+}
+
+.oc-session-card.is-internal:hover {
+  opacity: 0.95;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* Avatar: occupies height of both rows */
+.oc-session-avatar-wrap {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  min-height: 28px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  border-radius: 50% !important;
+  cursor: pointer;
+  outline: none;
+  box-sizing: border-box !important;
+}
+
+.oc-session-card .oc-session-avatar-wrap .oc-agent-avatar {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  min-height: 28px !important;
+  border-radius: 50% !important;
+  display: block !important;
+  margin: 0 !important;
+  transition: opacity 0.15s ease, filter 0.15s ease, transform 0.15s ease;
+}
+
+/* Hide any pulse dot in avatar wrap to avoid layout displacement or unwanted color dots */
+.oc-session-avatar-wrap .oc-pulse-dot {
+  display: none !important;
+}
+
+/* Subagent child row: slightly smaller avatar */
+.oc-session-card.is-delegation .oc-session-avatar-wrap,
+.oc-session-card.is-delegation .oc-session-avatar-wrap .oc-agent-avatar {
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px !important;
+  min-height: 22px !important;
+}
+
+/* Dropdown overlay chevron when session has subagents - perfectly centered */
+.oc-avatar-dropdown-chevron {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 28px !important;
+  height: 28px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: rgba(15, 23, 42, 0.85);
+  border-radius: 50% !important;
+  color: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.oc-session-card.is-delegation .oc-avatar-dropdown-chevron {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+.oc-avatar-dropdown-chevron svg {
+  width: 12px;
+  height: 12px;
+  display: block;
+  margin: auto;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.oc-avatar-dropdown-chevron.is-expanded svg {
+  transform: rotate(180deg);
+}
+
+/* Hover avatar with subagents shows dropdown chevron */
+.oc-session-avatar-wrap.oc-delegation-btn:hover .oc-avatar-dropdown-chevron,
+.oc-session-avatar-wrap.oc-delegation-btn:focus-visible .oc-avatar-dropdown-chevron {
+  opacity: 1;
+}
+
+.oc-session-avatar-wrap.oc-delegation-btn:hover .oc-agent-avatar {
+  filter: brightness(0.65);
+}
+
+/* Central Content: Two Rows */
+.oc-session-content {
+  flex: 1;
+  min-width: 0;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: flex-start !important;
+  text-align: left !important;
+  gap: 1px;
+  overflow: hidden;
+}
+
+/* Row 1: Agent Name in clean font */
+.oc-session-card-title {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  text-align: left !important;
+  width: 100%;
+  gap: 0;
+  line-height: 1.25;
+}
+
+.oc-session-agent-name {
+  font-weight: 600 !important;
+  font-size: 11.5px;
+  color: var(--oc-ps-text, #f0f6fc);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left !important;
+}
+
+/* Row 2: Description or Session Title (smaller text, strictly normal weight) */
+.oc-session-desc-row {
+  display: flex !important;
+  align-items: center !important;
+  width: 100%;
+  line-height: 1.2;
+}
+
+.oc-session-title-text {
+  font-size: 10px;
+  font-weight: 400 !important;
+  color: var(--oc-ps-text-muted, #8b949e);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left !important;
+  opacity: 0.82;
+}
+
+.oc-session-card.is-selected .oc-session-title-text {
+  color: #cbd5e1;
+  font-weight: 400 !important;
+  opacity: 0.95;
+}
+
+.oc-session-snippet {
+  font-size: 9.5px;
+  color: var(--oc-ps-accent);
+  font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  text-align: left !important;
+}
+
+.oc-inline-rename-input {
+  width: 100%;
+  height: 20px;
+  padding: 0 4px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--oc-ps-accent);
+  border-radius: 3px;
+  color: #ffffff;
+  font-size: 11px;
+  font-family: inherit;
+  outline: none;
+}
+
+/* Right Side: Meta occupies 2 rows, transforms to actions on hover */
+.oc-session-actions {
+  display: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+  height: 100%;
+}
+
+.oc-session-card:hover .oc-session-actions,
+.oc-session-card:focus-within .oc-session-actions {
+  display: inline-flex;
+}
+
+.oc-session-card:hover .oc-session-meta {
+  display: none !important;
+}
+
+.oc-session-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--oc-ps-text-muted);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.oc-session-action-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--oc-ps-text);
+}
+
+.oc-session-action-btn.oc-action-pin.is-pinned {
+  color: #fbbf24;
+}
+
+.oc-session-action-btn.oc-action-copy:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--oc-ps-text);
+}
+
+.oc-session-action-btn.oc-action-copy.is-copied {
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.2);
+}
+
+.oc-session-edit-wrap {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+  gap: 6px !important;
+}
+
+.oc-session-card.is-editing {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  background: var(--oc-ps-bg-card-hover);
+  border-color: rgba(99, 102, 241, 0.4);
+}
+
+.oc-session-card.is-editing .oc-session-content {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+}
+
+.oc-session-card.is-editing .oc-session-card-title {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  overflow: visible !important;
+}
+
+.oc-session-card.is-editing .oc-session-agent-name {
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+  margin-right: 4px !important;
+}
+
+.oc-session-card.is-editing .oc-session-snippet {
+  display: none !important;
+}
+
+.oc-session-card.is-editing .oc-inline-rename-input {
+  flex: 1 !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  height: 20px !important;
+  padding: 0 5px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.oc-session-card.is-editing .oc-session-actions {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  flex-shrink: 0 !important;
+  gap: 3px !important;
+  margin-left: auto !important;
+}
+
+.oc-session-card.is-editing .oc-session-meta {
+  display: none !important;
+}
+
+.oc-session-action-btn.oc-action-save:hover {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+
+.oc-session-action-btn.oc-action-cancel:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--oc-ps-text);
+}
+
+.oc-session-action-btn.oc-action-delete:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #ef4444;
+}
+
+.oc-session-action-btn.oc-action-delete.is-confirming {
+  width: auto;
+  padding: 0 4px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 600;
+  gap: 2px;
+}

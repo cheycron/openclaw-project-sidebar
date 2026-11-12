@@ -1,0 +1,95 @@
+/* OpenClaw Project Sidebar: Modern Accordion & Card Layout */
+
+/*
+ * Host isolation contract.
+ * - Nothing here may match an element the host owns unless this view is in the DOM and
+ *   presented: every such selector carries :has(.oc-project-sidebar[data-presented="true"]),
+ *   and the plugin never adds classes or inline styles to host elements.
+ * - Custom properties live on our own elements, never on :root.
+ * - In native mode (replacement deselected) no element of this plugin exists, so none of the
+ *   rules below can match. test/css-isolation.test.ts enforces this on every selector.
+ */
+.oc-project-sidebar,
+.oc-agent-picker-menu,
+.oc-modal-backdrop,
+.oc-context-menu {
+  --oc-ps-bg: var(--panel, var(--oc-bg-sidebar, var(--bg, #191c22)));
+  --oc-ps-card-bg: rgba(255, 255, 255, 0.025);
+  --oc-ps-card-hover: rgba(255, 255, 255, 0.05);
+  --oc-ps-card-border: var(--border, rgba(255, 255, 255, 0.07));
+  --oc-ps-agent-bg: rgba(0, 0, 0, 0.22);
+  --oc-ps-agent-border: var(--border, rgba(255, 255, 255, 0.05));
+  --oc-ps-text: var(--text, var(--oc-text-primary, #cbced5));
+  --oc-ps-text-muted: var(--muted, var(--oc-text-secondary, #b2b6bf));
+  --oc-ps-text-dim: var(--muted-foreground, #6a7280);
+  --oc-ps-border: var(--border, #3b4252);
+  --oc-ps-accent: var(--accent, var(--oc-accent, #81a1c1));
+  --oc-ps-accent-hover: rgba(129, 161, 193, 0.18);
+  --oc-ps-accent-border: rgba(129, 161, 193, 0.45);
+  --oc-ps-green: var(--ok, #a3be8c);
+  --oc-ps-green-bg: rgba(163, 190, 140, 0.15);
+  --oc-ps-blue: var(--accent-2, #88c0d0);
+  --oc-ps-blue-bg: rgba(136, 192, 208, 0.15);
+  --oc-ps-amber: var(--warn, #ebcb8b);
+}
+
+/* Container breakout: expand to 100% full width edge-to-edge of the OpenClaw sidebar */
+.sidebar-shell:has(.oc-project-sidebar[data-presented="true"]) .sidebar-shell__body,
+.sidebar-shell__body:has(.oc-project-sidebar[data-presented="true"]) {
+  margin-left: calc(-1 * var(--sidebar-pad-x, 10px)) !important;
+  margin-right: calc(-1 * var(--sidebar-pad-x, 10px)) !important;
+  padding-right: 0 !important;
+  overflow: hidden !important;
+  mask: none !important;
+  -webkit-mask: none !important;
+}
+
+.sidebar-shell:has(.oc-project-sidebar[data-presented="true"]) .sidebar-nav,
+.sidebar-shell__body:has(.oc-project-sidebar[data-presented="true"]) .sidebar-nav {
+  padding-left: var(--sidebar-pad-x, 10px) !important;
+  padding-right: var(--sidebar-pad-x, 10px) !important;
+}
+
+.sidebar-session-content:has(.oc-project-sidebar[data-presented="true"]) {
+  display: contents !important;
+}
+
+openclaw-plugin-view[surface="session-list"]:has(.oc-project-sidebar[data-presented="true"]) {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* The mount container handed to us by the host: it is the direct parent of our root. */
+openclaw-plugin-view[surface="session-list"] :has(> .oc-project-sidebar[data-presented="true"]) {
+  display: contents !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.oc-project-sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100% !important;
+  height: 100%;
+  min-height: 0;
+  margin: 0 !important;
+  background: var(--oc-ps-bg);
+  color: var(--oc-ps-text);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.oc-project-sidebar *,
+.oc-project-sidebar *::before,
+.oc-project-sidebar *::after {
+  box-sizing: border-box;
+}

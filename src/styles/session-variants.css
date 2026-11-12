@@ -1,0 +1,65 @@
+/* Native session appearance remains distinct from the green activity indicator. */
+.oc-session-card.has-session-color,
+.oc-session-card.has-session-color.is-selected,
+.oc-session-card.has-session-color.is-running,
+.oc-session-card.has-session-color.is-selected.is-running {
+  border-left-color: var(--oc-session-color) !important;
+}
+
+.oc-context-colors { padding: 6px 10px; }
+.oc-context-color-label { display: block; font-size: 11px; margin-bottom: 7px; opacity: .8; }
+.oc-context-color-palette { display: flex; flex-wrap: wrap; gap: 7px; }
+.oc-context-color-swatch { width: 18px; height: 18px; padding: 0; border: 1px solid rgba(255,255,255,.3); border-radius: 50%; cursor: pointer; color: inherit; background: transparent; }
+.oc-context-color-swatch[aria-pressed="true"], .oc-context-color-swatch:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* Main navigation and disclosure are independent sibling buttons. */
+.oc-project-card-header.is-selected {
+  background: var(--oc-ps-selected-bg, rgba(255, 255, 255, 0.07));
+}
+.oc-agent-main-btn .oc-agent-header-avatar-wrap .oc-agent-avatar {
+  filter: none;
+}
+/* Same avatar overlay/disclosure pattern as session rows. */
+.oc-project-card-header > .oc-agent-sessions-toggle {
+  /* Session disclosures use 28px; agent headers share the normal avatar's 24px slot. */
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  min-height: 24px !important;
+  flex: 0 0 24px;
+  margin: 0 6px 0 0 !important;
+}
+.oc-project-card-header > .oc-agent-sessions-toggle .oc-agent-avatar,
+.oc-project-card-header > .oc-agent-sessions-toggle .oc-avatar-dropdown-chevron {
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  min-height: 24px !important;
+}
+
+/* Archived / snoozed rows shown on request: dimmed, with an indicator, never loud. */
+.oc-session-card.is-archived,
+.oc-session-card.is-snoozed {
+  opacity: 0.55;
+}
+
+.oc-session-card.is-archived:hover,
+.oc-session-card.is-snoozed:hover,
+.oc-session-card.is-archived.is-selected,
+.oc-session-card.is-snoozed.is-selected {
+  opacity: 0.9;
+}
+
+.oc-state-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.oc-archived-toggle-btn.is-active {
+  background: var(--oc-ps-accent-hover);
+  border-color: var(--oc-ps-accent-border);
+  color: var(--oc-ps-accent);
+}

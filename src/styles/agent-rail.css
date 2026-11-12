@@ -1,0 +1,331 @@
+/* 2.5 Agent selector with floating panel */
+.oc-agent-rail {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 4px 8px 6px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(0, 0, 0, 0.12);
+  box-sizing: border-box;
+}
+
+.oc-agent-toggle-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  color: var(--oc-ps-text);
+  font-size: 11.5px;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+}
+
+.oc-agent-toggle-bar:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.oc-agent-toggle-bar.has-filter {
+  background: rgba(56, 189, 248, 0.08);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: var(--oc-ps-accent);
+}
+
+.oc-agent-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+}
+
+.oc-agent-toggle-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--oc-ps-text-muted);
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.oc-agent-toggle-icon svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.oc-agent-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 500;
+  font-size: 11.5px;
+  line-height: 1;
+  color: inherit;
+}
+
+.oc-agent-toggle-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 16px;
+  min-width: 16px;
+  padding: 0 5px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--oc-ps-text-muted);
+  box-sizing: border-box;
+}
+
+.oc-agent-toggle-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+}
+
+.oc-agent-toggle-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--oc-ps-text-muted);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  line-height: 0;
+}
+
+.oc-agent-toggle-clear svg {
+  display: block;
+  width: 10px;
+  height: 10px;
+}
+
+.oc-agent-toggle-clear:hover {
+  background: rgba(239, 68, 68, 0.25);
+  color: #ef4444;
+}
+
+.oc-agent-toggle-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  color: var(--oc-ps-text-muted);
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  line-height: 0;
+}
+
+.oc-agent-toggle-chevron svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+}
+
+.oc-agent-toggle-chevron.is-expanded {
+  transform: rotate(180deg);
+}
+
+/* Collapsible Dropdown Panel */
+.oc-agent-dropdown-panel {
+  position: absolute;
+  top: 100%;
+  left: 8px;
+  right: 8px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: auto;
+  margin-top: 6px;
+  padding: 0;
+  background: var(--oc-ps-bg);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-sizing: border-box;
+}
+
+.oc-agent-grid,
+.oc-agent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: min(448px, 55vh);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--oc-ps-border) transparent;
+  box-sizing: border-box;
+}
+
+.oc-agent-rail-btn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 5px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  outline-offset: -3px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+  gap: 8px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.oc-agent-rail-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.oc-agent-rail-btn.is-selected {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.oc-agent-card-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+
+.oc-agent-rail-name {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--oc-ps-blue);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  line-height: 1;
+}
+
+.oc-agent-rail-btn.is-selected .oc-agent-rail-name {
+  color: var(--oc-ps-blue);
+  font-weight: 650;
+}
+
+.oc-agent-rail-active-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 9.5px;
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.25);
+  padding: 1px 6px;
+  border-radius: 4px;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.oc-agent-check-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  background: #38bdf8;
+  border: 1.5px solid #12141c;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #000000;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.oc-agent-dropdown-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 10px;
+  color: var(--oc-ps-text-muted);
+}
+
+.oc-agent-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.oc-agent-clear-btn {
+  background: transparent;
+  border: none;
+  color: var(--oc-ps-text-muted);
+  font-size: 10.5px;
+  font-family: inherit;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 3px;
+  transition: color 0.12s ease;
+}
+
+.oc-agent-clear-btn:hover:not(:disabled) {
+  color: var(--oc-ps-text);
+}
+
+.oc-agent-clear-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.oc-agent-create-btn {
+  background: var(--oc-ps-accent, #38bdf8);
+  color: #000000;
+  border: none;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-family: inherit;
+  padding: 2px 8px;
+  height: 22px;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.oc-agent-create-btn:hover {
+  opacity: 0.9;
+}
+
+.oc-agent-rail .oc-agent-avatar {
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  min-height: 30px !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  font-size: 11px !important;
+}

@@ -1,0 +1,130 @@
+/* Session Context Menu (Right Click & More Options) */
+.oc-context-menu {
+  position: fixed;
+  background: #181b20;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 7px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.4);
+  padding: 4px;
+  min-width: 190px;
+  max-width: 270px;
+  z-index: 100000;
+  backdrop-filter: blur(12px);
+  animation: oc-menu-fade 0.12s ease-out;
+}
+
+@keyframes oc-menu-fade {
+  from { opacity: 0; transform: scale(0.96) translateY(-2px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.oc-context-header {
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  margin-bottom: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.oc-context-agent-name {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--oc-ps-text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.oc-context-session-title {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--oc-ps-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oc-context-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.07);
+  margin: 3px 0;
+}
+
+.oc-context-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--oc-ps-text);
+  font-size: 11.5px;
+  font-family: inherit;
+  font-weight: 450;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+.oc-context-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.oc-context-item svg {
+  flex-shrink: 0;
+  color: var(--oc-ps-text-muted);
+}
+
+.oc-context-item:hover svg {
+  color: #ffffff;
+}
+
+.oc-context-item.is-danger {
+  color: #f87171;
+}
+
+.oc-context-item.is-danger svg {
+  color: #f87171;
+}
+
+.oc-context-item.is-danger:hover {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+
+.oc-context-item.is-danger:hover svg {
+  color: #fca5a5;
+}
+
+.oc-context-item.is-confirming {
+  background: #ef4444 !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+.oc-context-item.is-confirming svg {
+  color: #ffffff !important;
+}
+
+.oc-context-item.is-copied {
+  color: #4ade80 !important;
+  background: rgba(34, 197, 94, 0.15) !important;
+}
+
+.oc-context-item.is-copied svg {
+  color: #4ade80 !important;
+}
+
+.oc-session-meta {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: flex-end !important;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+  height: 100%;
+}

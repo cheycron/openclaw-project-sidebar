@@ -1,0 +1,20 @@
+/* Selection and row actions are sibling controls, never nested buttons. */
+.oc-session-select {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left !important;
+  cursor: pointer;
+}
+.oc-session-select[hidden] { display: none !important; }
+.oc-session-select:focus-visible { outline: 1px solid var(--oc-ps-accent); outline-offset: 2px; }
+.oc-operation-feedback { padding: 6px 10px; font-size: 11px; overflow-wrap: anywhere; color: var(--oc-ps-text); background: rgba(0, 0, 0, 0.2); border-bottom: 1px solid var(--oc-ps-border); }
+.oc-operation-feedback[hidden], .oc-footer-btn[hidden] { display: none; }

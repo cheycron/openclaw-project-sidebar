@@ -1,0 +1,92 @@
+/* 1. Top Segmented View Mode Bar & Toolbar */
+.oc-segmented-bar {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px 4px 10px;
+  gap: 6px;
+  background: transparent;
+  border-bottom: none;
+  flex-shrink: 0;
+  width: 100%;
+}
+
+.oc-view-switch-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.oc-filter-controls-wrap {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+}
+
+.oc-filter-switch-group {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+
+.oc-view-switch-group .oc-segmented-btn {
+  width: 28px;
+  flex-shrink: 0;
+}
+
+.oc-filter-switch-group .oc-segmented-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.oc-segmented-btn,
+.oc-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--oc-ps-border);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--oc-ps-text-muted);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.oc-toolbar-btn {
+  width: 28px;
+  flex-shrink: 0;
+}
+
+.oc-catalog-status-btn { color: var(--oc-ps-amber); }
+.oc-catalog-status-btn[hidden] { display: none; }
+.oc-catalog-status-btn:focus-visible { outline: 2px solid var(--oc-ps-accent); outline-offset: 1px; }
+/* Reuse the existing fixed context overlay; never add a sidebar row. */
+.oc-catalog-diagnostic { padding: 10px; color: var(--oc-ps-text, #cbced5); font: 12px/1.4 sans-serif; overflow-wrap: anywhere; }
+.oc-catalog-diagnostic p { margin: 0 0 8px; }
+
+.oc-segmented-btn:hover,
+.oc-toolbar-btn:hover {
+  background: var(--oc-ps-card-hover);
+  color: var(--oc-ps-text);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.oc-segmented-btn.is-active {
+  background: rgba(136, 192, 208, 0.18);
+  color: var(--oc-ps-accent, #88c0d0);
+  border-color: rgba(136, 192, 208, 0.45);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.oc-segmented-btn svg,
+.oc-toolbar-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.tgz
+.DS_Store
+*.log
+
+# Private agent-workspace files (not part of the plugin)
+/AGENTS.md
+/SOUL.md
+/USER.md
+/IDENTITY.md
+/TODO/
+/idea/
+/media/inbound/

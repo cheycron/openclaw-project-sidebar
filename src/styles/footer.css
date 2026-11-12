@@ -1,0 +1,75 @@
+/* 10. Footer */
+.oc-sidebar-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-top: 1px solid var(--oc-ps-border);
+  background: rgba(0, 0, 0, 0.18);
+  flex-shrink: 0;
+  width: 100%;
+  box-sizing: border-box;
+  flex-wrap: nowrap;
+}
+
+.oc-footer-stats {
+  font-size: 11px;
+  color: var(--oc-ps-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.oc-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.oc-footer-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--oc-ps-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  flex-shrink: 0;
+}
+
+.oc-footer-icon-btn {
+  width: 25px;
+  height: 25px;
+  padding: 0;
+}
+
+.oc-footer-btn:hover {
+  background: var(--oc-ps-card-hover);
+  color: var(--oc-ps-text);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.oc-footer-icon-btn.is-confirming {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.5);
+}
+
+.oc-refresh-btn.is-spinning svg,
+.oc-prune-all-btn.is-spinning svg {
+  animation: oc-spin 0.8s linear infinite;
+}
+
+@keyframes oc-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}

@@ -1,0 +1,48 @@
+{
+  "id": "project-sidebar",
+  "name": "Project Sidebar",
+  "description": "Project-first session sidebar for the OpenClaw Control UI",
+  "version": "0.1.0",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "projectAliases": {
+        "type": "object",
+        "maxProperties": 256,
+        "propertyNames": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "not": {
+            "enum": [
+              "__proto__",
+              "prototype",
+              "constructor"
+            ]
+          }
+        },
+        "patternProperties": {
+          "^(?!(?:prototype|constructor)$)[A-Za-z0-9][A-Za-z0-9._-]{0,127}$": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*\\S[^\\x00-\\x1f\\x7f]*$"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "activation": {
+    "onStartup": true
+  },
+  "controlUi": {
+    "entry": "dist/control-ui/008038ba8359abfc70c9dbfa80264ab75d0b5e18e91d177f9625b82e40467219/index.js",
+    "styles": [
+      "dist/control-ui/008038ba8359abfc70c9dbfa80264ab75d0b5e18e91d177f9625b82e40467219/index.css"
+    ]
+  },
+  "contracts": {
+    "tools": []
+  }
+}

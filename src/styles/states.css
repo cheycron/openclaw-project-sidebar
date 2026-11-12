@@ -1,0 +1,54 @@
+/* 9. States: Empty, Loading, Error */
+.oc-state-box {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--oc-ps-text-muted);
+}
+
+.oc-state-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--oc-ps-text);
+  margin: 0 0 4px 0;
+}
+
+.oc-state-msg {
+  font-size: 12px;
+  margin: 0;
+  color: var(--oc-ps-text-muted);
+}
+
+.oc-btn-retry {
+  margin-top: 12px;
+  padding: 5px 12px;
+  border-radius: 5px;
+  border: 1px solid var(--oc-ps-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--oc-ps-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.oc-btn-retry:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.oc-loading-skeleton {
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.oc-skeleton-card {
+  height: 48px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(255,255,255,0.02) 25%, rgba(255,255,255,0.06) 50%, rgba(255,255,255,0.02) 75%);
+  background-size: 200% 100%;
+  animation: oc-skeleton-loading 1.5s infinite;
+}
+
+@keyframes oc-skeleton-loading {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
