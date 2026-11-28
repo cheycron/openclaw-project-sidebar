@@ -18,13 +18,13 @@ Short architecture decision records. Each one states the context, the decision a
 
 **Consequences.** The button depends on markup that is not public API, so a host update can break the nice path; the fallback keeps the feature working with a visible page transition. Every use of host classes or inline styles is reversible and removed on dispose. Replace the bridge with SDK support as soon as the SDK offers it.
 
-## 3. No `ifRowsRevision` (`rowMode: "sidebar"` omits project data)
+## 3. Use compact rows for feed reconciliation, without `ifRowsRevision`
 
-**Context.** `sessions.list` supports `ifRowsRevision`, which lets the gateway answer "rows unchanged" and share facts, but only together with `rowMode: "sidebar"`. That mode leaves out `projectId`, `workspaceDir` and `sessionRoot`.
+**Context.** Grouping needs `projectId`, `workspaceDir` and `sessionRoot`, which `rowMode: "sidebar"` omits. Plain `rowMode: "compact"` preserves them and works on both the minimum Gateway (2026.10.5) and 2026.11.10. The minimum rejects `ifRowsRevision` with `INVALID_REQUEST`.
 
-**Decision.** Not adopted. Grouping needs exactly those fields, so the plugin keeps the full row mode and compares a projection of the drawn fields on the client (`render-fingerprint.ts`) to avoid pointless renders.
+**Decision.** Use plain compact rows only for the feed's direct membership RPC. Keep the SDK observer and mutation safeguards unchanged. Do not request conditional revisions, shared-fact encoding or deltas; the render fingerprint still avoids unnecessary renders.
 
-**Consequences.** Each reconcile transfers full rows. Revisit if the sidebar row mode gains the grouping fields or another source of them appears.
+**Evidence.** On disposable Gateways with 19 synthetic rows (registered projects, workspace and unassigned rows, nested sessions), compact and full produced identical grouping in 24 comparisons per version: all sessions or one agent, four filters and three search terms. JSON payloads, excluding transport framing and compression: 31,465 → 24,188 bytes on 2026.10.5 (−23.1%); 41,816 → 34,539 bytes on 2026.11.10 (−17.4%). The 2026.11.10 conditional probe returned 10,731 bytes initially and 1,011 bytes with no changed rows, but adopting it would require version gating and cache/decoding scoped to each query and connection.
 
 ## 4. Retry `projects.list` and keep `projectAliases` as a fallback
 
@@ -32,7 +32,7 @@ Short architecture decision records. Each one states the context, the decision a
 
 **Decision.** Two small, temporary measures:
 
-- `projects.list` retries only those two messages, at most twice (250 ms, then 750 ms), cancelled on unmount or authority change.
+- `projects.list` retries at most twice (250 ms, then 750 ms or the capped `retryAfterMs`), cancelled on unmount or authority change. Since 2026.11.10 structured metadata decides (`UNAVAILABLE` + `retryable`); the two messages are still accepted for unflagged `UNAVAILABLE` or code-less errors. Every other code is terminal, even if flagged retryable.
 - An optional `projectAliases` setting maps project IDs to labels, served by a read-only RPC (`project-sidebar.projectAliases`, `operator.read` scope, authenticated profile required, no parameters). It supplies *names only*: it never creates, registers or merges a project, and a registry name always wins.
 
 **Consequences.** Alias labels are readable by every `operator.read` client, so they are not a place for secrets. The failure and the fallback state are shown through a small info icon in the toolbar instead of a banner. Both measures should be removed once `projects.list` is stable upstream.

@@ -200,10 +200,11 @@ test("temporary alias lifecycle deduplicates, clears on disconnect/revoke/failur
     pending[1]({ projectAliases: { vault: "Current" } }); await tick();
     pending[0]({ projectAliases: { vault: "Stale" } }); await tick();
     assert.deepEqual(projectTitles(container), ["Current"]);
-    fixture.host.connection.canRead = false; fixture.notify(); await tick(); assert.deepEqual(projectTitles(container), ["vault"]);
+    // Revoking read fences the session feed too: no rows of the previous authority remain.
+    fixture.host.connection.canRead = false; fixture.notify(); await tick(); assert.deepEqual(projectTitles(container), []);
     window.dispatchEvent(new window.Event("focus")); await tick(); assert.equal(pending.length, 2);
     fixture.host.connection.canRead = true; fixture.notify(); await tick();
-    pending[2]({ projectAliases: { vault: "Restored" } }); await tick(); assert.deepEqual(projectTitles(container), ["Restored"]);
+    pending[2]({ projectAliases: { vault: "Restored" } }); await tick(); await tick(); assert.deepEqual(projectTitles(container), ["Restored"]);
     window.dispatchEvent(new window.Event("focus")); await tick();
     pending[3]({ projectAliases: { vault: "\nSECRET /root" } }); await tick();
     assert.deepEqual(projectTitles(container), ["vault"]); assert.match(container.querySelector<HTMLButtonElement>(".oc-catalog-status-btn")!.title, /Respaldo temporal de nombres no disponible/);
@@ -339,7 +340,7 @@ test("read permission changes invalidate catalog and reject stale responses with
     fixture.host.connection.canRead = true; fixture.notify(); await tick(); await tick();
     assert.deepEqual(projectTitles(container), expectedRegistryTitles);
     fixture.host.connection.canRead = false; fixture.notify(); await tick();
-    assert.deepEqual(projectTitles(container), liveRegistryLabels.map(p => p.id).sort());
+    assert.deepEqual(projectTitles(container), [], "revoked read leaves neither catalog labels nor session rows");
     assert.ok(fixture.calls.every(([method]: any) => ["projects.list", "sessions.list", "project-sidebar.projectAliases"].includes(method)));
   } finally { fixture.stop(); }
 });

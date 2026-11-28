@@ -17,6 +17,10 @@
 //                  nav toggle (`.shell-chrome-controls__nav-toggle`, `.topbar-nav-toggle`, `.chat-pane__nav-toggle`) does.
 // Everything is optional: when a selector is missing the bridge declines (the click then follows the ordinary
 // path to the bridge page) and warns once.
+// Hosts whose repeated Sessions click keeps an open section open (2026.12.1-beta.1: `if (sessionsPressed()) return`,
+// collapse only through Mod+B / the shell toggle) cannot be closed this way: the bridge notices that aria-pressed
+// stayed "true", stops asking the host to close and keeps the project view open (the host's own model), once.
+// It never synthesizes shortcuts or calls private toggles.
 export interface RailBridgeOptions {
   /** Value of data-sidebar-entry of the plugin's pinned item. */
   entryKey: string;
@@ -29,13 +33,20 @@ export interface RailBridgeOptions {
 export interface RailBridge { update(): void; sync(): void; dispose(): void }
 
 const SESSIONS = '[data-navigation-view="sessions"]';
-const NAV_TOGGLES = ".shell-chrome-controls__nav-toggle, .topbar-nav-toggle, .chat-pane__nav-toggle";
+// 2026.11.10 phones (merged chat chrome) use `.mobile-header__navigation` and keep a hidden `.topbar-nav-toggle`;
+// 2026.12.1-beta.1 also renders a `.topbar-nav-toggle.topbar-back` *back* button, which must never be clicked.
+const NAV_TOGGLES = ".shell-chrome-controls__nav-toggle, .topbar-nav-toggle, .chat-pane__nav-toggle, .mobile-header__navigation";
+const NOT_A_TOGGLE = ".topbar-back";
 const plain = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 const isElement = (value: unknown): value is Element => !!value && typeof (value as Element).closest === "function";
 
 export function createRailBridge(options: RailBridgeOptions, doc: Document = document): RailBridge {
   let internal = false;
   let warned = false;
+  // Set once a close request left the Sessions button pressed: from then on open+plugin is a no-op.
+  let collapseUnsupported = false;
+  let verifyTimer: ReturnType<typeof setTimeout> | undefined;
+  let focusTimer: ReturnType<typeof setTimeout> | undefined;
   let observer: MutationObserver | null = null;
   let disposed = false;
   let watched: Element | null = null;
@@ -53,6 +64,21 @@ export function createRailBridge(options: RailBridgeOptions, doc: Document = doc
   const click = (element: HTMLElement) => {
     internal = true;
     try { element.click(); } finally { internal = false; }
+  };
+  // Driving the host's Sessions button lets the host move focus to it (now or on its next tick). On desktop the
+  // Projects item stays in the rail, so focus goes back to the item the user activated, if it had it.
+  const keepFocus = (origin: HTMLElement | null) => {
+    if (!origin || doc.activeElement !== origin) return () => {};
+    const restore = () => {
+      if (disposed || !origin.isConnected || doc.activeElement === origin) return;
+      const active = doc.activeElement;
+      if (!active || active === doc.body || active === sessionsButton()) origin.focus({ preventScroll: true });
+    };
+    return () => {
+      restore();
+      if (focusTimer !== undefined) clearTimeout(focusTimer);
+      focusTimer = setTimeout(() => { focusTimer = undefined; restore(); }, 0);
+    };
   };
 
   // Reflect "plugin view on screen" on the rail: our item looks active, the native Sessions button does not.
@@ -89,6 +115,21 @@ export function createRailBridge(options: RailBridgeOptions, doc: Document = doc
     sync();
   };
 
+  // The host may update aria-pressed synchronously or on its next tick; only a press that survives both counts.
+  const requestCollapse = (sessions: HTMLElement) => {
+    click(sessions);
+    if (!pressed(sessions) || verifyTimer !== undefined) return;
+    verifyTimer = setTimeout(() => {
+      verifyTimer = undefined;
+      if (disposed || !sessions.isConnected || !pressed(sessions)) return;
+      collapseUnsupported = true;
+      (options.warn ?? ((text: string) => console.warn(`[project-sidebar] ${text}`)))(
+        "This OpenClaw build keeps an open sidebar open on a repeated Sessions click; the Projects button stays on the project view.",
+      );
+      sync();
+    }, 0);
+  };
+
   const onOurItem = (event: MouseEvent): boolean => {
     const sessions = sessionsButton();
     const projects = options.isProjectsActive();
@@ -97,7 +138,8 @@ export function createRailBridge(options: RailBridgeOptions, doc: Document = doc
     if (!sessions) { warnOnce("Sidebar rail not found; the Projects button falls back to its bridge page."); return false; }
     if (mobile()) {
       if (projects && open) {
-        const toggle = doc.querySelector<HTMLElement>(NAV_TOGGLES);
+        const toggles = Array.from(doc.querySelectorAll<HTMLElement>(NAV_TOGGLES)).filter(element => !element.matches(NOT_A_TOGGLE));
+        const toggle = toggles.find(element => typeof element.getClientRects !== "function" || element.getClientRects().length > 0) ?? toggles[0];
         if (!toggle) { warnOnce("Sidebar toggle not found; the Projects button falls back to its bridge page."); return false; }
         stop(); click(toggle); return true;
       }
@@ -106,11 +148,15 @@ export function createRailBridge(options: RailBridgeOptions, doc: Document = doc
       sync(); return true;
     }
     stop();
-    if (projects && open) click(sessions);            // open + plugin: the host's own "same view" click closes it
-    else {
+    const anchor = isElement(event.target) ? event.target.closest<HTMLElement>("a, button") : null;
+    const refocus = keepFocus(anchor);
+    if (projects && open) {                          // open + plugin: the host's own "same view" click closes it
+      if (!collapseUnsupported) requestCollapse(sessions);
+    } else {
       if (!projects) options.showProjects();           // open + native: switch, stays open
       if (!open) click(sessions);                      // closed (or another rail view): open on the Sessions view
     }
+    refocus();
     sync();
     return true;
   };
@@ -138,6 +184,8 @@ export function createRailBridge(options: RailBridgeOptions, doc: Document = doc
       if (disposed) return;
       clear();
       disposed = true;
+      if (verifyTimer !== undefined) { clearTimeout(verifyTimer); verifyTimer = undefined; }
+      if (focusTimer !== undefined) { clearTimeout(focusTimer); focusTimer = undefined; }
       observer?.disconnect(); observer = null; watched = null;
       doc.removeEventListener("click", onClick as EventListener, true);
     },

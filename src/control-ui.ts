@@ -28,9 +28,26 @@ export default defineControlUiPlugin({
     // Native first: the host's own list is the default, the project view is an explicit choice (button / Customize UI).
     const prefs = { projectsActive: loadProjectsActive(), showArchived: loadShowArchived() };
     const t = createTranslator(host.locale);
+    // Fatal view failures. Inside the host's own mount()/update() call a throw is enough: the host catches it,
+    // ends the view and offers Retry (calling reportError as well would run that recovery twice). Outside those
+    // calls (feed, catalog, host subscription, timers) the current view's reportError ends it the same way.
+    // RPC failures never get here: they are handled as feedback/diagnostics. Without reportError (older host)
+    // the error is rethrown, as before.
+    let inHostCall = false;
+    let reportFatal: ((error: unknown) => void) | null = null;
+    const failView = (error: unknown) => {
+      const report = reportFatal;
+      if (inHostCall || !report) throw error;
+      reportFatal = null;
+      stopWork(); // background work first, so nothing re-renders; the host then aborts and calls dispose()
+      report(error);
+    };
 
     const publish = () => {
       if (lifecycle.disposed) return;
+      try { render(); } catch (error) { failView(error); }
+    };
+    const render = () => {
       const { snapshot } = feed;
       sidebar?.updateSnapshot({
         sessions: snapshot.result?.sessions || [], loading: snapshot.loading, error: snapshot.error,
@@ -40,13 +57,13 @@ export default defineControlUiPlugin({
       // TEMPORARY label fallback diagnostics stay discoverable without a banner (projects.list still
       // fails intermittently on 2026.11.2 despite the bounded retry in the catalog).
       // Session/operation failures remain visible even when aliases are available.
-      sidebar?.setCatalogDiagnostic({ unavailable: Boolean(catalog.projectError), aliasesAvailable: Object.keys(catalog.aliases).length > 0,
+      sidebar?.setCatalogDiagnostic({ unavailable: Boolean(catalog.projectError), terminalCode: catalog.projectErrorCode, aliasesAvailable: Object.keys(catalog.aliases).length > 0,
         aliasesUnavailable: Boolean(catalog.aliasError) });
       sidebar?.setFeedback([ops.error, snapshot.error,
         ops.pending.size ? t("feedback.busy") : null].filter(Boolean).join(" ") || null);
     };
 
-    const feed = createSessionFeed(host, lifecycle, prefs, publish);
+    const feed = createSessionFeed(host, lifecycle, prefs, publish, t("feed.readRequired"));
     const catalog = createCatalog(host, lifecycle, publish);
     const ops = createOperations({
       lifecycle, publish, catalogError: () => catalog.projectError,
@@ -64,12 +81,17 @@ export default defineControlUiPlugin({
     let autoRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
     // Everything that talks to the gateway or the browser lives between startWork() and stopWork().
-    const startWork = () => {
+    // The feed, catalog and operations keep the activation host on purpose: their lifetime (and that of
+    // admitted operations) spans remounts and is fenced by `lifecycle`; the toggle and rail bridge are
+    // activation-wide. Only the re-render subscription belongs to one view, so it uses the view's host,
+    // which the host itself ends with the view even if stopWork() were skipped.
+    const startWork = (viewHost: Pick<ControlUiHost, "subscribe">) => {
       if (lifecycle.active || lifecycle.disposed) return;
       lifecycle.active = true;
       feed.start();
       catalog.ensure();
-      unsubscribeHost = host.subscribe(() => { catalog.ensure(); publish(); toggle.syncRail(); });
+      // Connection/permission changes fence the feed as well as the catalog.
+      unsubscribeHost = viewHost.subscribe(() => { feed.syncAuthority(); catalog.ensure(); publish(); toggle.syncRail(); });
       if (typeof window !== "undefined") {
         window.addEventListener("focus", onVisibilityOrFocus);
         document.addEventListener("visibilitychange", onVisibilityOrFocus);
@@ -98,35 +120,51 @@ export default defineControlUiPlugin({
       id: REPLACEMENT_ID, surface: SURFACE, label: "Project Sidebar",
       mount(container, nextContext) {
         const mountId = ++mountGeneration;
-        // Mounted by the host (Customize UI, or our own button): this is an explicit choice for the plugin view.
-        // It is persisted before anything else. Known limit: the host gives no signal when the user picks
-        // "Built-in" in Customize UI, so that choice is not noticed until the Projects button is used.
-        if (!prefs.projectsActive) { prefs.projectsActive = true; saveProjectsActive(true); toggle.refresh(); }
-        sidebar?.dispose();
-        sidebar = new ProjectSidebarView({ ...options, initialSelectedKey: host.sessions.selectedKey, showArchived: prefs.showArchived, initialScrollTop: savedScrollTop });
-        container.appendChild(sidebar.element);
-        const apply = (presented: boolean) => {
-          sidebar?.resume(presented);
-          if (presented) { startWork(); publish(); } else stopWork();
-        };
-        publish();
-        apply(nextContext.presented);
-        sidebar.restoreScrollPosition();
+        const viewHost = nextContext.host ?? host;
         const suspend = () => {
           if (mountId !== mountGeneration) return;
+          reportFatal = null;
           sidebar?.suspend();
           stopWork();
         };
+        const report = nextContext.reportError;
+        reportFatal = report ? (error) => { if (mountId === mountGeneration && !nextContext.signal.aborted) report(error); } : null;
         nextContext.signal.addEventListener("abort", suspend, { once: true });
+        inHostCall = true;
+        try {
+          // Mounted by the host (Customize UI, or our own button): this is an explicit choice for the plugin view.
+          // It is persisted before anything else. Known limit: the host gives no signal when the user picks
+          // "Built-in" in Customize UI, so that choice is not noticed until the Projects button is used.
+          if (!prefs.projectsActive) { prefs.projectsActive = true; saveProjectsActive(true); toggle.refresh(); }
+          sidebar?.dispose();
+          sidebar = new ProjectSidebarView({ ...options, initialSelectedKey: host.sessions.selectedKey, showArchived: prefs.showArchived, initialScrollTop: savedScrollTop });
+          container.appendChild(sidebar.element);
+          publish();
+          apply(nextContext.presented);
+          sidebar.restoreScrollPosition();
+        } catch (error) {
+          // The host never calls dispose() for a mount that threw: undo the partial mount (work, then view,
+          // then listener) and let the host's own catch report it and offer Retry.
+          if (mountId === mountGeneration) { reportFatal = null; stopWork(); sidebar?.dispose(); sidebar?.element.remove(); sidebar = null; }
+          nextContext.signal.removeEventListener("abort", suspend);
+          throw error;
+        } finally { inHostCall = false; }
+        function apply(presented: boolean) {
+          sidebar?.resume(presented);
+          if (presented) { startWork(viewHost); publish(); } else stopWork();
+        }
         return {
           update(updated) {
             if (nextContext.signal.aborted || mountId !== mountGeneration) return;
-            apply(updated.presented);
+            // A throw here is caught by the host, which then calls dispose().
+            inHostCall = true;
+            try { apply(updated.presented); } finally { inHostCall = false; }
           },
           focus() { sidebar?.focus(); },
           dispose() {
             nextContext.signal.removeEventListener("abort", suspend);
             if (mountId !== mountGeneration) return;
+            reportFatal = null;
             stopWork();
             savedScrollTop = sidebar?.getScrollTop() ?? savedScrollTop;
             sidebar?.dispose();

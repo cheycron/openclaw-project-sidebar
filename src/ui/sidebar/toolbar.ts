@@ -19,6 +19,8 @@ export interface ToolbarDeps {
 
 export interface CatalogDiagnosticState {
   unavailable: boolean;
+  /** Validated gateway code of a terminal projects.list error (no automatic retry). */
+  terminalCode?: string | null;
   aliasesAvailable: boolean;
   aliasesUnavailable: boolean;
 }
@@ -127,7 +129,7 @@ export class SidebarToolbar {
   public setCatalogDiagnostic(state: CatalogDiagnosticState): void {
     const { t } = this.deps;
     // Success (including an empty native catalog) needs no persistent fallback notice.
-    const message = [state.unavailable ? t("catalog.unavailable") : null,
+    const message = [state.unavailable ? (state.terminalCode ? t("catalog.terminal", { code: state.terminalCode }) : t("catalog.unavailable")) : null,
       state.unavailable && state.aliasesAvailable ? t("catalog.aliasesAvailable") : null,
       state.aliasesUnavailable ? t("catalog.aliasesUnavailable") : null].filter(Boolean).join(" ");
     if (message === this.catalogDiagnostic) return;

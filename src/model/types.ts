@@ -5,6 +5,11 @@ export type SessionOriginKind = "direct" | "channel" | "subagent" | "cron" | "sy
 export interface SessionItem {
   key: string;
   agentId: string;
+  /**
+   * Server session id of the row this item was built from. Destructive actions send it as
+   * `expectedSessionId`, so a key reused by another session after confirmation is never deleted.
+   */
+  sessionId?: string;
   agentName: string;
   title: string;
   color?: string;

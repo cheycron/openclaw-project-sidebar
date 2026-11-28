@@ -205,7 +205,7 @@ test("session creation sends displayName, never label, and a double click create
 
 test("prune revalidation keeps excluding dock rows", async () => {
   const e = env();
-  const candidates = [row("done", { createdVia: "spawn", status: "done" })];
+  const candidates = [row("done", { createdVia: "spawn", status: "done", sessionId: "id" })];
   const fixture = fakeHost({ rows: candidates, request(method: string, params: any) {
     if (method === "project-sidebar.projectAliases") return { projectAliases: {} };
     if (method === "projects.list") return { projects: [] };

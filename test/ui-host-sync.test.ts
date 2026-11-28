@@ -65,7 +65,7 @@ test("prune rechecks terminal identity and revision, refreshes after partial fai
     return {};
   } });
   const { container } = fixture.mount();
-  fixture.observers[0].callback({ loading: false, error: null, result: { sessions: [row("ok", { createdVia: "spawn", status: "done" }), row("changed", { createdVia: "spawn", status: "done" }), row("fails", { createdVia: "spawn", status: "done" })] } });
+  fixture.observers[0].callback({ loading: false, error: null, result: { sessions: ["ok", "changed", "fails", "replaced"].map(key => row(key, { createdVia: "spawn", status: "done", sessionId: key === "replaced" ? "id-original" : `id-${key}` })) } });
   const allBtn = container.querySelector<HTMLButtonElement>("button[aria-label='Todos']")!;
   allBtn.click();
   container.querySelector<HTMLElement>(".oc-project-more-btn")!.click();
@@ -75,7 +75,8 @@ test("prune rechecks terminal identity and revision, refreshes after partial fai
   assert.equal(deletes[0][1].expectedSessionId, "id-ok");
   assert.equal(deletes[0][1].expectedSessionUpdatedAt, 123);
   assert.equal(fixture.refreshed(), 1);
-  assert.match(container.textContent, /1 eliminadas; 2 no eliminadas/);
+  assert.match(container.textContent, /1 eliminadas; 3 no eliminadas/);
+  assert.match(container.textContent, /reemplazada después de la confirmación/);
   fixture.stop();
 });
 
@@ -94,7 +95,7 @@ test("non-admin delete surfaces permission and makes no destructive request", as
 test("admin delete removes session only after confirmed sessions.delete", async () => {
   const { window } = dom(); const fixture = fakeHost();
   const { container } = fixture.mount();
-  fixture.observers[0].callback({ loading: false, error: null, result: { sessions: [row("to-delete"), row("keep")] } });
+  fixture.observers[0].callback({ loading: false, error: null, result: { sessions: [row("to-delete", { sessionId: "confirmed-session" }), row("keep")] } });
   assert.equal(container.querySelectorAll(".oc-session-card").length, 2);
   container.querySelector<HTMLElement>("[data-session-key='to-delete'] .oc-session-select")!.dispatchEvent(new window.Event("dblclick"));
   const remove = container.querySelector<HTMLElement>("[data-session-key='to-delete'] .oc-action-delete")!;
@@ -104,8 +105,23 @@ test("admin delete removes session only after confirmed sessions.delete", async 
   assert.equal(container.querySelectorAll(".oc-session-card").length, 1);
   assert.equal(container.querySelector("[data-session-key='to-delete']"), null);
   await tick();
-  assert.equal(fixture.calls.filter(([method]: any) => method === "sessions.delete").length, 1);
+  assert.deepEqual(fixture.calls.filter(([method]) => method === "sessions.delete"), [["sessions.delete", {
+    key: "to-delete", agentId: "worker", deleteTranscript: true, expectedSessionId: "confirmed-session",
+  }]]);
   fixture.stop();
+});
+
+test("admin delete fails closed when the confirmed row has no server identity", async () => {
+  const { window } = dom(); const fixture = fakeHost();
+  const { container } = fixture.mount();
+  try {
+    fixture.observers[0].callback({ loading: false, error: null, result: { sessions: [row("one")] } });
+    container.querySelector<HTMLElement>(".oc-session-select")!.dispatchEvent(new window.Event("dblclick"));
+    const remove = container.querySelector<HTMLElement>(".oc-action-delete")!;
+    remove.click(); remove.click(); await tick();
+    assert.equal(fixture.calls.some(([method]) => method === "sessions.delete"), false);
+    assert.match(container.textContent, /no se eliminó nada/);
+  } finally { fixture.stop(); }
 });
 
 test("editing an existing registered project preserves its registry and reports unsupported edit", async () => {
@@ -170,7 +186,7 @@ test("failed delete retains session and reports error even when reconciliation f
   const { window } = dom(); let failRefresh = false;
   const fixture = fakeHost({ request(method: string) {
     if (method === "projects.list") return { projects: [] };
-    if (method === "sessions.list") { if (failRefresh) throw new Error("RPC offline"); return { sessions: [row("keep")] }; }
+    if (method === "sessions.list") { if (failRefresh) throw new Error("RPC offline"); return { sessions: [row("keep", { sessionId: "confirmed-kept" })] }; }
     if (method === "sessions.delete") { failRefresh = true; throw new Error("delete denied"); }
     return {};
   } });

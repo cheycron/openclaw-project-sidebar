@@ -61,9 +61,12 @@ export function buildSessionItem({ session, parent, query, knownAgents, now }: S
   const agent = knownAgents?.get(agentId);
   const lastActivityAt = normalizeTimestamp(session.lastActivityAt || (typeof session.updatedAt === "number" ? session.updatedAt : 0));
 
+  const sessionId = typeof session.sessionId === "string" && session.sessionId.trim() ? session.sessionId : undefined;
+
   return {
     key: session.key,
     agentId,
+    ...(sessionId ? { sessionId } : {}),
     agentName: formatAgentName(agentId, knownAgents),
     title: getSessionTitle(session),
     color: session.color,

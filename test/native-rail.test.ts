@@ -36,7 +36,7 @@ function railEnv(e: ReturnType<typeof env>) {
   return { capture, warnings, restore() { console.warn = realWarn; delete (globalThis as any).MutationObserver; e.restore(); } };
 }
 
-function fakeRail(rail: ReturnType<typeof railEnv>, options: { open?: boolean; view?: string; mobile?: boolean; toggle?: boolean; pin?: boolean; shell?: boolean } = {}) {
+function fakeRail(rail: ReturnType<typeof railEnv>, options: { open?: boolean; view?: string; mobile?: boolean; toggle?: boolean; pin?: boolean; shell?: boolean; sameKeepsOpen?: boolean; toggleClass?: string; back?: boolean } = {}) {
   const state = { open: options.open ?? true, view: options.view ?? "sessions", mobile: !!options.mobile };
   const navigated: string[] = []; const toggled: number[] = [];
   const shell = document.createElement("div"); shell.className = state.mobile ? "shell shell--mobile-nav" : "shell";
@@ -49,7 +49,10 @@ function fakeRail(rail: ReturnType<typeof railEnv>, options: { open?: boolean; v
   const pin = document.createElement("div"); pin.className = "sidebar-rail__pin"; pin.setAttribute("data-sidebar-entry", ENTRY);
   const anchor = document.createElement("a"); anchor.className = "nav-item"; anchor.setAttribute("href", "/plugins/project-sidebar/project-view-reentry");
   pin.append(anchor); if (options.pin !== false) railEl.append(pin);
-  const toggle = document.createElement("button"); toggle.className = "shell-chrome-controls__button shell-chrome-controls__nav-toggle";
+  const toggle = document.createElement("button"); toggle.className = options.toggleClass ?? "shell-chrome-controls__button shell-chrome-controls__nav-toggle";
+  const back = document.createElement("button"); back.className = "mobile-nav-toggle topbar-nav-toggle topbar-back";
+  const backs: number[] = [];
+  if (options.back) shell.append(back);
   shell.append(railEl); if (options.toggle !== false) shell.append(toggle);
   if (options.shell !== false) document.body.append(shell);
   const fire = () => {
@@ -68,15 +71,19 @@ function fakeRail(rail: ReturnType<typeof railEnv>, options: { open?: boolean; v
     // Host handlers (bubble phase, delegated).
     const rb = target.closest("[data-navigation-view]");
     if (rb) {
-      const view = rb.getAttribute("data-navigation-view"); const same = state.view === view; state.view = view;
+      const view = rb.getAttribute("data-navigation-view"); const same = state.view === view;
+      // 2026.12.1-beta.1 (app-sidebar-rail.tsx:287): an already pressed Sessions button returns.
+      if (options.sameKeepsOpen && same && state.open) return event;
+      state.view = view;
       if (!state.mobile && ((same && view !== "online") || !state.open)) state.open = !state.open;
       render();
-    } else if (target.closest(".shell-chrome-controls__nav-toggle")) { state.open = !state.open; toggled.push(1); render(); }
+    } else if (target.closest(".topbar-back")) { backs.push(1); }
+    else if (target === toggle) { state.open = !state.open; toggled.push(1); render(); }
     else if (target.closest("a[href]") && event.button === 0 && !event.ctrlKey && !event.metaKey) { event.preventDefault(); navigated.push(target.closest("a").getAttribute("href")); }
     return event;
   };
-  for (const element of [...Object.values(buttons), anchor, toggle]) element.click = () => dispatch(element);
-  return { state, buttons, anchor, toggle, navigated, toggled, dispatch, render, shell };
+  for (const element of [...Object.values(buttons), anchor, toggle, back]) element.click = () => dispatch(element);
+  return { state, buttons, anchor, toggle, navigated, toggled, backs, dispatch, render, shell };
 }
 
 test("rail matrix, Sessions button: open+native closes (untouched); closed opens native; open+plugin goes native and stays open", async () => {
@@ -246,6 +253,92 @@ test("mobile drawer: Projects switches to the plugin view; with the plugin alrea
     const event = noToggle.dispatch(noToggle.anchor);
     assert.equal(noToggle.navigated.length, 1); assert.equal(rail.warnings.length, 1); void event;
     second.stop(); noToggle.shell.remove();
+  } finally { rail.restore(); }
+});
+
+test("host that keeps an open section open (beta): open+plugin degrades once to staying on the project view, no shortcut or toggle", async () => {
+  const e = env(); const rail = railEnv(e); const history = fakeHistory();
+  try {
+    const fixture = fakeHost(); const dom = fakeRail(rail, { open: false, sameKeepsOpen: true });
+    dom.dispatch(dom.anchor);
+    assert.equal(dom.state.open, true); assert.deepEqual(fixture.selections, [PROJECT_VIEW]);
+    // First close request: the host ignores it; the bridge notices after the host's tick.
+    let event = dom.dispatch(dom.anchor);
+    assert.equal(event.defaultPrevented, true);
+    assert.equal(dom.state.open, true);
+    await sleep(5);
+    assert.equal(rail.warnings.filter(w => w.includes("repeated Sessions click")).length, 1);
+    // From now on open+plugin is a stable no-op: no host click, no toggle, no navigation, still the plugin view.
+    const before = dom.toggled.length;
+    event = dom.dispatch(dom.anchor);
+    assert.equal(event.defaultPrevented, true); assert.equal(dom.state.open, true);
+    await sleep(5);
+    assert.equal(rail.warnings.filter(w => w.includes("repeated Sessions click")).length, 1, "noted once");
+    assert.equal(dom.toggled.length, before); assert.deepEqual(dom.navigated, []); assert.equal(history.log.back, 0);
+    assert.deepEqual(fixture.selections, [PROJECT_VIEW]); assert.equal(e.storage.get(ACTIVE), "1");
+    assert.ok(dom.anchor.classList.contains("nav-item--active"));
+    // Native Sessions and back still work; closed (via the host's own toggle) reopens on the plugin view.
+    dom.dispatch(dom.buttons.sessions);
+    assert.deepEqual(fixture.selections.at(-1), NATIVE_VIEW); assert.equal(dom.state.open, true);
+    dom.dispatch(dom.anchor); assert.deepEqual(fixture.selections.at(-1), PROJECT_VIEW);
+    dom.dispatch(dom.toggle); assert.equal(dom.state.open, false);
+    dom.dispatch(dom.anchor); assert.equal(dom.state.open, true);
+    fixture.stop(); dom.shell.remove();
+  } finally { rail.restore(); }
+});
+
+test("stable host: a close that lands on the host's next tick is not mistaken for a keep-open host", async () => {
+  const e = env(); const rail = railEnv(e);
+  try {
+    const fixture = fakeHost(); const dom = fakeRail(rail, { open: true });
+    dom.dispatch(dom.anchor);                                 // open + native → plugin
+    // Simulate an asynchronous attribute update: the host closes, but renders aria-pressed later.
+    let deferred = false;
+    dom.buttons.sessions.click = () => {
+      dom.state.open = false; deferred = true; queueMicrotask(() => { for (const v of Object.keys(dom.buttons)) dom.buttons[v].setAttribute("aria-pressed", "false"); });
+    };
+    dom.dispatch(dom.anchor);
+    assert.ok(deferred);
+    await sleep(5);
+    assert.equal(rail.warnings.filter(w => w.includes("repeated Sessions click")).length, 0);
+    fixture.stop(); dom.shell.remove();
+  } finally { rail.restore(); }
+});
+
+test("desktop focus: closing through the host's Sessions button returns focus to the Projects item (now and after the host's tick)", async () => {
+  const e = env(); const rail = railEnv(e);
+  let focused: any = null;
+  Object.defineProperty(document, "activeElement", { configurable: true, get: () => focused ?? document.body });
+  try {
+    const fixture = fakeHost(); const dom = fakeRail(rail, { open: false });
+    dom.anchor.focus = () => { focused = dom.anchor; };
+    const hostClick = dom.buttons.sessions.click;
+    // The host focuses the open view's button, once synchronously and once on its next tick.
+    dom.buttons.sessions.click = () => { hostClick(); focused = dom.buttons.sessions; setTimeout(() => { focused = dom.buttons.sessions; }, 0); };
+    focused = dom.anchor; dom.dispatch(dom.anchor);           // closed → open plugin
+    assert.equal(focused, dom.anchor);
+    await sleep(5); assert.equal(focused, dom.anchor, "after the host's tick");
+    dom.dispatch(dom.anchor);                                 // open + plugin → closed
+    assert.equal(dom.state.open, false);
+    await sleep(5); assert.equal(focused, dom.anchor);
+    // Focus elsewhere (e.g. a pointer user clicking while typing): left alone.
+    const other = document.createElement("input"); document.body.append(other); focused = other;
+    dom.dispatch(dom.anchor); await sleep(5);
+    assert.notEqual(focused, dom.anchor);
+    fixture.stop(); dom.shell.remove(); other.remove();
+  } finally { delete (document as any).activeElement; rail.restore(); }
+});
+
+test("mobile drawer toggle: the 2026.11.10 phone header toggle is used and a beta back button is never clicked", async () => {
+  const e = env(); const rail = railEnv(e);
+  try {
+    const fixture = fakeHost(); const dom = fakeRail(rail, { mobile: true, open: true, back: true, toggleClass: "mobile-nav-toggle mobile-header__navigation" });
+    dom.dispatch(dom.anchor);
+    assert.deepEqual(fixture.selections, [PROJECT_VIEW]);
+    dom.dispatch(dom.anchor);
+    assert.equal(dom.state.open, false); assert.equal(dom.toggled.length, 1); assert.deepEqual(dom.backs, []);
+    assert.deepEqual(dom.navigated, []);
+    fixture.stop(); dom.shell.remove();
   } finally { rail.restore(); }
 });
 

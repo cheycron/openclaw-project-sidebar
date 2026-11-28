@@ -32,9 +32,9 @@ export function fakeHost(overrides: any = {}) {
   };
   const stop = plugin.activate(host);
   const controller = new AbortController();
-  const mount = () => {
+  const mount = (context: any = {}) => {
     const container = document.createElement("div"); document.body.append(container);
-    const handle = replacement.mount(container, { host, signal: controller.signal, props: {}, presented: overrides.presented ?? true, mountDefault() { throw new Error("mountDefault must never be used"); } });
+    const handle = replacement.mount(container, { host, signal: controller.signal, props: {}, presented: overrides.presented ?? true, mountDefault() { throw new Error("mountDefault must never be used"); }, ...context });
     return { container, handle };
   };
   return { host, observers, calls, selections, listeners, stop, mount, controller, notify: () => { for (const listener of listeners) listener(); }, refreshed: () => refreshed };

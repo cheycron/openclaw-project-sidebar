@@ -1,108 +1,74 @@
 #!/usr/bin/env node
-// Generates the documentation screenshots into docs/images/ from the REAL plugin bundle and CSS,
-// mounted in a simulated Control UI host with 100% fictional data.
+// Captures the documentation screenshots (docs/images/*.png) from the REAL OpenClaw Control UI: installs a plugin
+// archive into a throwaway state directory, starts a loopback-only Gateway with a random token, seeds fictional
+// agents, projects and sessions, drives headless Chromium and removes everything it started. Same disposable setup
+// as scripts/smoke-gateway.mjs; it never reads ~/.openclaw or touches a running Gateway.
 //
-//   npm run build && npm run screenshots
+//   npm run build && npm run screenshots                          # packs the current build
+//   SCREENSHOT_ARCHIVE=path/to/plugin.tgz npm run screenshots    # an exact release archive, no build needed
 //
-// Needs a Chromium: CHROME_PATH, a Playwright-managed browser (~/.cache/ms-playwright) or google-chrome.
-import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+// OPENCLAW_ENTRY      openclaw.mjs of the OpenClaw to capture (default: the devDependency).
+// SCREENSHOT_TMPDIR   parent of the throwaway directory (default /tmp, outside the checkout).
+// SCREENSHOT_OUT_DIR  destination (default docs/images/ in this checkout).
+// CHROME_PATH         Chromium binary; otherwise a Playwright-managed browser or google-chrome.
+import { spawn, spawnSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
 import { chromium } from "playwright-core";
-import { AGENTS, MAIN_THREAD, PROJECTS, SESSIONS } from "./screenshots/demo-data.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const outDir = join(root, "docs", "images");
-const here = join(root, "scripts", "screenshots");
-
-// 1. The real build output: the stylesheet the host would load.
-const manifest = JSON.parse(readFileSync(join(root, "openclaw.plugin.json"), "utf8"));
-const cssPath = join(root, manifest.controlUi?.styles?.[0] ?? "");
-if (!manifest.controlUi?.styles?.[0] || !existsSync(cssPath)) {
-  console.error("Built stylesheet not found. Run `npm run build` first.");
-  process.exit(1);
-}
-const pluginCss = readFileSync(cssPath, "utf8");
-
-// 2. The real plugin code, bundled for the browser like test/helpers/bundle.ts (SDK entry stubbed; CSS is injected above).
-const bundled = await build({
-  entryPoints: [join(root, "src", "control-ui.ts")], bundle: true, write: false, format: "iife", globalName: "ProjectSidebarPlugin",
-  platform: "browser", loader: { ".css": "empty" },
-  plugins: [{ name: "sdk-definition", setup(b) {
-    b.onResolve({ filter: /^openclaw\/plugin-sdk\/control-ui$/ }, () => ({ path: "sdk", namespace: "demo" }));
-    b.onLoad({ filter: /.*/, namespace: "demo" }, () => ({ contents: "export const defineControlUiPlugin = value => value" }));
-  } }],
+const outDir = resolve(process.env.SCREENSHOT_OUT_DIR ?? join(root, "docs", "images"));
+const entry = resolve(process.env.OPENCLAW_ENTRY ?? join(root, "node_modules", "openclaw", "openclaw.mjs"));
+const freePort = () => new Promise((ok, fail) => {
+  const server = createServer().once("error", fail).listen(0, "127.0.0.1", () => { const { port } = server.address(); server.close(() => ok(port)); });
 });
-const pluginJs = bundled.outputFiles[0].text;
+const port = await freePort();
+const dir = mkdtempSync(join(process.env.SCREENSHOT_TMPDIR ?? "/tmp", "project-sidebar-shots-"));
+const shots = ["overview.png", "search.png", "session-menu.png"];
+const token = randomBytes(24).toString("hex");
+for (const sub of ["home", "state", "projects", "agents"]) mkdirSync(join(dir, sub));
 
-// Headless Chromium on a server often has no colour-emoji font, and the view uses a few emoji (unread 💬, archived 🗄).
-// Optional: EMOJI_FONT=/path/to/a/colour-emoji.ttf (or a Playwright-bundled Firefox Twemoji) is embedded into the demo page.
-function findEmojiFont() {
-  if (process.env.EMOJI_FONT) return process.env.EMOJI_FONT;
-  const cache = join(homedir(), ".cache", "ms-playwright");
-  if (!existsSync(cache)) return undefined;
-  for (const dir of readdirSync(cache).filter(name => name.startsWith("firefox"))) {
-    const font = join(cache, dir, "firefox", "fonts", "TwemojiMozilla.ttf");
-    if (existsSync(font)) return font;
-  }
-  return undefined;
-}
-const emojiFont = findEmojiFont();
-if (!emojiFont) console.warn("No colour-emoji font found (set EMOJI_FONT); emoji badges may render as empty boxes.");
-const emojiCss = emojiFont
-  ? `@font-face { font-family: "DemoEmoji"; src: url(data:font/ttf;base64,${readFileSync(emojiFont).toString("base64")}); unicode-range: U+1F000-1FFFF, U+2600-27BF, U+FE0F; }
-body { font-family: "DemoEmoji", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }`
-  : "";
-
-const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-const ICONS = {
-  chat: icon('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/>'),
-  sessions: icon('<rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/>'),
-  folder: icon('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
-  agents: icon('<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>'),
-  settings: icon('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>'),
+// Fictional agents with generated letter avatars (data: URIs, so no font or network is needed).
+const avatar = (letter, fill) => `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="${fill}"/><text x="32" y="42" font-family="Arial,sans-serif" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">${letter}</text></svg>`).toString("base64")}`;
+const agents = {
+  main: { identity: { name: "Nova", avatar: avatar("N", "#6366f1") } },
+  atlas: { workspace: join(dir, "agents", "atlas"), identity: { name: "Atlas", avatar: avatar("A", "#0d9488") } },
+  pixel: { workspace: join(dir, "agents", "pixel"), identity: { name: "Pixel", avatar: avatar("P", "#db2777") } },
 };
+writeFileSync(join(dir, "openclaw.json"), JSON.stringify({
+  gateway: { mode: "local", bind: "loopback", port, auth: { mode: "token", token }, controlUi: { experimental: { customPlugins: true } } },
+  agents: { ownership: "explicit", defaults: { systemAgent: { agentId: "main" } }, entries: agents },
+}), { mode: 0o600 });
+const env = { PATH: process.env.PATH ?? "", HOME: join(dir, "home"), OPENCLAW_HOME: join(dir, "home"), OPENCLAW_STATE_DIR: join(dir, "state"), OPENCLAW_CONFIG_PATH: join(dir, "openclaw.json") };
+const redact = text => String(text ?? "").split(token).join("<token>");
+const log = message => console.error(`[screenshots] ${redact(message)}`);
 
-const page = () => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Project Sidebar demo</title>
-<style>${readFileSync(join(here, "host-theme.css"), "utf8")}
-.sidebar-rail__pin { display: contents; }
-.sidebar-rail__pin a.nav-item--active { background: rgba(122, 162, 247, 0.16); color: var(--accent); }</style>
-<style>${emojiCss}</style>
-<style id="plugin-css">${pluginCss}</style></head><body>
-<div class="shell">
-  <nav class="sidebar-rail" aria-label="Rail">
-    <div class="sidebar-rail__brand">C</div>
-    <button class="sidebar-rail__button" data-navigation-view="pages" aria-pressed="false">${ICONS.chat}Chat</button>
-    <button class="sidebar-rail__button" data-navigation-view="sessions" aria-pressed="true">${ICONS.sessions}Sessions</button>
-    <div class="sidebar-rail__pin" data-sidebar-entry="plugin:project-sidebar/project-view-reentry"><a class="nav-item" href="#projects">${ICONS.folder}Projects</a></div>
-    <button class="sidebar-rail__button" data-navigation-view="online" aria-pressed="false">${ICONS.agents}Agents</button>
-    <div class="sidebar-rail__spacer"></div>
-    <button class="sidebar-rail__button" aria-pressed="false">${ICONS.settings}Settings</button>
-  </nav>
-  <aside class="sidebar-shell">
-    <div class="sidebar-shell__header">Sessions <small>demo workspace</small></div>
-    <div class="sidebar-shell__body"></div>
-  </aside>
-  <main class="main">
-    <div class="main__top">${MAIN_THREAD.title} <span>· Bob</span></div>
-    <div class="main__thread">${MAIN_THREAD.messages.map(([who, text]) => `<div class="msg msg--${who}">${text}</div>`).join("")}</div>
-    <div class="main__composer">Message Bob…</div>
-  </main>
-</div>
-<script>window.__DEMO__ = ${JSON.stringify({ AGENTS, PROJECTS, SESSIONS })};
-localStorage.setItem("oc_project_sidebar_projects_active", "1");</script>
-<script>${pluginJs}</script>
-<script>${readFileSync(join(here, "demo-host.js"), "utf8")}</script>
-</body></html>`;
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, { cwd: options.cwd ?? dir, env, encoding: "utf8", timeout: 180_000, maxBuffer: 16 << 20 });
+  if (result.status !== 0) throw new Error(`${[command, ...args].map(redact).join(" ")} exited ${result.status}: ${redact((result.stderr || result.stdout).slice(-1500))}`);
+  return result;
+}
+const openclaw = (args, options) => run(process.execPath, [entry, ...args], options);
+// A fresh state directory makes the Gateway restart once after its first-boot migrations: retry transport errors.
+async function call(method, params) {
+  const until = Date.now() + 90_000;
+  for (;;) {
+    const result = spawnSync(process.execPath, [entry, "gateway", "call", method, "--json", "--expect-url", `ws://127.0.0.1:${port}`, "--params", JSON.stringify(params)], { cwd: dir, env, encoding: "utf8", timeout: 60_000 });
+    if (result.status === 0) return JSON.parse(result.stdout);
+    if (!/gateway_transport_error/.test(result.stdout) || Date.now() > until) throw new Error(`${method} failed: ${redact(result.stdout.slice(-1000))}`);
+    await new Promise(r => setTimeout(r, 2000));
+  }
+}
 
 function findChromium() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
   const cache = join(homedir(), ".cache", "ms-playwright");
   if (existsSync(cache)) {
-    const dirs = readdirSync(cache).filter(name => /^chromium-\d+$/.test(name)).sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)));
-    for (const dir of dirs) {
+    for (const dir of readdirSync(cache).filter(name => /^chromium-\d+$/.test(name)).sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)))) {
       for (const rel of ["chrome-linux64/chrome", "chrome-linux/chrome", "chrome-mac/Chromium.app/Contents/MacOS/Chromium"]) {
         if (existsSync(join(cache, dir, rel))) return join(cache, dir, rel);
       }
@@ -112,69 +78,142 @@ function findChromium() {
   return undefined;
 }
 
-mkdirSync(outDir, { recursive: true });
-const browser = await chromium.launch({ executablePath: findChromium(), args: ["--no-sandbox", "--font-render-hinting=none"] });
-const ctx = await browser.newContext({ viewport: { width: 1180, height: 840 }, deviceScaleFactor: 2, colorScheme: "dark", locale: "en-US" });
-
-async function fresh() {
-  const tab = await ctx.newPage();
-  await tab.setContent(page(), { waitUntil: "load" });
-  await tab.waitForFunction(() => window.__demoReady === true);
-  await tab.waitForSelector(".oc-project-card");
-  await tab.waitForTimeout(250);
-  return tab;
+async function seed() {
+  // Three registered git checkouts (fictional), sessions for each agent and one delegated child session.
+  for (const [id, name] of [["aurora-web", "Aurora Web"], ["ledger-api", "Ledger API"], ["docs-portal", "Docs Portal"]]) {
+    const path = join(dir, "projects", id);
+    mkdirSync(path);
+    run("git", ["-C", path, "init", "-q", "-b", "main"]);
+    run("git", ["-C", path, "-c", "user.name=Demo", "-c", "user.email=demo@example.invalid", "commit", "-q", "--allow-empty", "-m", "init"]);
+    await call("projects.register", { path, name });
+  }
+  const keys = {};
+  for (const [displayName, agentId, projectId] of [
+    ["Write the install guide", "pixel", "docs-portal"],
+    ["Rate limiting for /v2", "main", "ledger-api"],
+    ["Nightly ETL fails on empty batch", "atlas", "ledger-api"],
+    ["Fix dark-mode contrast", "pixel", "aurora-web"],
+    ["Add order history page", "atlas", "aurora-web"],
+    ["Weekly planning notes", "main"],
+    ["Redesign checkout flow", "main", "aurora-web"],
+  ]) {
+    keys[displayName] = (await call("sessions.create", { agentId, displayName, ...(projectId ? { projectId } : {}) })).key;
+  }
+  await call("sessions.create", { agentId: "pixel", displayName: "Audit payment form a11y", projectId: "aurora-web", parentSessionKey: keys["Redesign checkout flow"], spawnDepth: 1 });
+  // chat.inject appends assistant notes to the transcript without an agent run (no model needed).
+  for (const message of [
+    "Checkout redesign: plan agreed. Step 1 merges shipping and payment into one page; step 2 adds saved addresses.",
+    "Step 1 is done on branch `checkout-one-page`. The form now validates inline and the total updates as you type.",
+    "I delegated an accessibility pass of the payment form to Pixel. Next: wire up the saved-address picker.",
+  ]) await call("chat.inject", { sessionKey: keys["Redesign checkout flow"], message });
 }
-const shot = async (tab, name, clip) => {
-  await tab.mouse.move(1100, 700); // keep the pointer away from hover states
-  await tab.screenshot({ path: join(outDir, name), clip });
-  console.log(`wrote docs/images/${name}`);
-};
-const H = 840;
-const SIDE = { x: 0, y: 0, width: 60 + 340, height: H };
 
-// (a) overview
-let tab = await fresh();
-// Expand the delegation trees (subagents) of the two busiest sessions.
-for (const title of ["Redesign checkout flow", "Nightly ETL fails"]) {
-  await tab.locator(".oc-session-card").filter({ hasText: title }).first().locator(".oc-delegation-btn").click();
+async function capture(base) {
+  const PIN = '[data-sidebar-entry="plugin:project-sidebar/project-view-reentry"] a';
+  const W = 1280, H = 800;
+  const browser = await chromium.launch({ executablePath: findChromium(), env: { ...process.env, TMPDIR: "/tmp" }, args: ["--no-sandbox", "--disable-dev-shm-usage", "--font-render-hinting=none"] });
+  try {
+    const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, colorScheme: "dark", locale: "en-US" });
+    const page = await context.newPage();
+    page.on("pageerror", error => log(`pageerror: ${error.message}`));
+    await page.goto(`${base}/#token=${token}`);
+    await page.waitForSelector(".shell", { timeout: 30_000 });
+    // First run lands on model setup; the session list needs a chat page (as in scripts/smoke-rail.mjs).
+    await page.evaluate(() => { history.pushState({}, "", "/chat"); dispatchEvent(new PopStateEvent("popstate")); });
+    await page.waitForSelector(PIN, { timeout: 30_000 });
+    // The host's one-off community invite card would cover the end of the list.
+    const invite = page.locator(".invite__close");
+    if (await invite.count()) await invite.first().click();
+    for (let i = 0; i < 3 && !(await page.$(".oc-project-sidebar")); i++) { await page.click(PIN); await page.waitForTimeout(800); }
+    await page.waitForSelector(".oc-project-card");
+
+    const row = title => page.locator(".oc-session-card").filter({ hasText: title }).first();
+    const shot = async (name, clip) => {
+      await page.mouse.move(W - 40, H / 2); // keep the pointer away from hover states and tooltips
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: join(dir, name), ...(clip ? { clip } : {}) });
+    };
+    const sidebarRight = async () => Math.ceil(await page.evaluate(() => document.querySelector(".oc-project-sidebar").getBoundingClientRect().right));
+
+    // (a) overview: project view next to a real conversation, with its delegated child session expanded.
+    await row("Redesign checkout flow").locator(".oc-session-select").click();
+    await page.getByText("Checkout redesign: plan agreed").waitFor({ timeout: 20_000 });
+    await row("Redesign checkout flow").locator(".oc-delegation-btn").click();
+    await page.waitForSelector('.oc-session-card:has-text("Audit payment form a11y")');
+    await shot("overview.png");
+
+    // (b) search: titles, agents and last-message text.
+    await page.fill(".oc-search-input", "checkout");
+    await row("Add order history page").waitFor({ state: "hidden" });
+    await row("Redesign checkout flow").waitFor({ state: "visible" });
+    await shot("search.png", { x: 0, y: 0, width: await sidebarRight(), height: 370 });
+    await page.fill(".oc-search-input", "");
+    await row("Add order history page").waitFor({ state: "visible" });
+
+    // (c) a session's context menu.
+    await row("Redesign checkout flow").locator(".oc-session-select").click({ button: "right" });
+    const menu = page.locator(".oc-context-menu");
+    await menu.waitFor();
+    await menu.getByText("Redesign checkout flow", { exact: true }).waitFor();
+    await menu.locator(".oc-context-delete").waitFor({ state: "visible" });
+    const box = await menu.boundingBox();
+    if (!box || box.x + box.width > W || box.y + box.height > H) throw new Error("Session menu is outside the screenshot viewport");
+    const right = Math.min(W, Math.ceil(Math.max(await sidebarRight(), box.x + box.width) + 16));
+    const bottom = Math.min(H, Math.ceil(box.y + box.height + 16));
+    await shot("session-menu.png", { x: 0, y: 0, width: right, height: bottom });
+    await context.close();
+  } finally {
+    await browser.close();
+  }
 }
-await tab.waitForTimeout(250);
-await shot(tab, "overview.png", { x: 0, y: 0, width: 1180, height: H });
 
-// (b) search applied
-await tab.fill(".oc-search-input", "checkout");
-await tab.waitForTimeout(400);
-await shot(tab, "search.png", SIDE);
-await tab.close();
+let gateway;
+let exitCode = 1;
+try {
+  log(`OpenClaw: ${openclaw(["--version"]).stdout.trim()}`);
+  let archive = process.env.SCREENSHOT_ARCHIVE && resolve(process.env.SCREENSHOT_ARCHIVE);
+  if (!archive) {
+    archive = join(dir, "project-sidebar.tgz");
+    run(process.execPath, [join(root, "node_modules", "openclaw", "openclaw.mjs"), "plugins", "pack", "--json", "--out", archive], { cwd: root });
+  }
+  log(`archive ${archive.startsWith(dir) ? "(packed from dist/)" : archive.split("/").pop()} sha256 ${createHash("sha256").update(readFileSync(archive)).digest("hex")}`);
+  // --force: a local archive is outside ClawHub review; --accept-capabilities: required consent.
+  openclaw(["plugins", "install", archive, "--force", "--accept-capabilities"]);
 
-// (c) session context menu
-tab = await fresh();
-const row = tab.locator('.oc-session-card[data-session-key]').filter({ hasText: "Fix hydration mismatch" }).first();
-await row.hover();
-await row.locator(".oc-action-more").first().click();
-await tab.waitForSelector(".oc-context-menu");
-await tab.waitForTimeout(250);
-await shot(tab, "session-menu.png", { x: 0, y: 0, width: 760, height: H });
-await tab.close();
-
-// (c2) agent picker expanded
-tab = await fresh();
-await tab.locator(".oc-agent-rail-header, .oc-agent-rail-toggle, .oc-agent-rail button").first().click().catch(() => {});
-await tab.waitForTimeout(400);
-await shot(tab, "agents.png", SIDE);
-await tab.close();
-
-// (d) archived sessions revealed with the toolbar toggle
-tab = await fresh();
-await tab.click(".oc-archived-toggle-btn");
-await tab.waitForSelector(".oc-session-card.is-archived, .oc-session-card[data-archived='true']", { timeout: 4000 }).catch(() => {});
-await tab.waitForTimeout(500);
-await shot(tab, "archived.png", SIDE);
-await tab.close();
-
-// (e) the Projects button on the rail
-tab = await fresh();
-await shot(tab, "rail-projects.png", { x: 0, y: 0, width: 60 + 340, height: 282 });
-await tab.close();
-
-await browser.close();
+  gateway = spawn(process.execPath, [entry, "gateway", "run", "--port", String(port), "--bind", "loopback"], { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  let gatewayLog = "";
+  const keep = chunk => { gatewayLog = (gatewayLog + chunk).slice(-20_000); };
+  gateway.stdout.on("data", keep); gateway.stderr.on("data", keep);
+  const base = `http://127.0.0.1:${port}`;
+  const deadline = Date.now() + 120_000;
+  for (;;) {
+    if (gateway.exitCode !== null) throw new Error(`Gateway exited ${gateway.exitCode}: ${redact(gatewayLog.slice(-1500))}`);
+    try { if ((await fetch(base)).ok) break; } catch { /* not listening yet */ }
+    if (Date.now() > deadline) throw new Error(`Gateway did not answer on ${base}: ${redact(gatewayLog.slice(-1500))}`);
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  log(`Gateway listening on ${base}`);
+  await seed();
+  await capture(base);
+  mkdirSync(outDir, { recursive: true });
+  for (const name of shots) {
+    copyFileSync(join(dir, name), join(outDir, name));
+    log(`wrote ${name}`);
+  }
+  exitCode = 0;
+} catch (error) {
+  log(error?.stack ?? error);
+} finally {
+  if (gateway && gateway.exitCode === null) {
+    // The Gateway spawns workers: stop the whole process group it leads.
+    try { process.kill(-gateway.pid, "SIGTERM"); } catch { /* already gone */ }
+    const until = Date.now() + 20_000;
+    while (Date.now() < until) {
+      try { process.kill(-gateway.pid, 0); } catch { break; }
+      await new Promise(r => setTimeout(r, 500));
+    }
+    try { process.kill(-gateway.pid, "SIGKILL"); } catch { /* stopped */ }
+  }
+  rmSync(dir, { recursive: true, force: true });
+}
+process.exit(exitCode);

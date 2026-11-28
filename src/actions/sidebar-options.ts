@@ -37,13 +37,22 @@ export function createSidebarOptions({ host, t, lifecycle, publish, prefs, feed,
     if (!host.connection.canAdmin) throw new Error("Deleting sessions and transcripts requires operator.admin.");
   };
 
-  /** Deletes the prunable sub-agent sessions one by one, re-checking each against fresh server state. */
+  /**
+   * Deletes the confirmed sub-agent sessions one by one, re-checking each against fresh server state.
+   * Each candidate is pinned to the session id it had when confirmed: a key now held by another
+   * session (or a candidate without an id) is reported and never deleted.
+   */
   const pruneSubagents = async (sessions: Parameters<NonNullable<SidebarOptions["onPruneSubagents"]>>[0]): Promise<void> => {
     requireAdmin();
     const failures: string[] = [];
     let deleted = 0;
     for (const candidate of sessions) {
       if (lifecycle.disposed) break;
+      const expectedSessionId = candidate.sessionId;
+      if (!expectedSessionId) {
+        failures.push(`${candidate.title}: ${t("tasks.pruneMissingIdentity")}`);
+        continue;
+      }
       if (!isPrunableSession(candidate) || pending.has(sessionOperationKey(candidate))) {
         failures.push(`${candidate.title}: no disponible para eliminar`);
         continue;
@@ -56,6 +65,7 @@ export function createSidebarOptions({ host, t, lifecycle, publish, prefs, feed,
           ...sessionQuery(PAGE_SIZE, true, candidate.agentId), search: candidate.key,
         });
         const row = fresh.sessions.find(session => sessionIdentity(session) === sessionIdentity(candidate));
+        if (row && row.sessionId !== expectedSessionId) throw new Error(t("tasks.pruneReplaced"));
         if (!row || !isPrunableSession({ ...row, originKind: detectSessionOrigin(row).kind }) ||
             !row.sessionId || typeof row.updatedAt !== "number") {
           throw new Error("state changed or could not be safely verified; nothing was deleted");
@@ -63,7 +73,7 @@ export function createSidebarOptions({ host, t, lifecycle, publish, prefs, feed,
         if (lifecycle.disposed) break;
         await host.request("sessions.delete", {
           key: row.key, agentId: row.agentId, deleteTranscript: true,
-          expectedSessionId: row.sessionId, expectedSessionUpdatedAt: row.updatedAt,
+          expectedSessionId, expectedSessionUpdatedAt: row.updatedAt,
         });
         if (!lifecycle.disposed) feed.forgetDeleted(row);
         deleted++;
@@ -113,7 +123,7 @@ export function createSidebarOptions({ host, t, lifecycle, publish, prefs, feed,
       const results = await Promise.allSettled([
         feed.refreshSubscription(),
         host.agents.refresh(),
-        catalog.fetchProjects(),
+        catalog.fetchProjects(true),
         catalog.fetchAliases(),
         feed.fetch(feed.agentFilter, true),
       ]);
@@ -129,7 +139,11 @@ export function createSidebarOptions({ host, t, lifecycle, publish, prefs, feed,
     },
     onDeleteSession: session => perform(sessionOperationKey(session), async () => {
       requireAdmin();
-      await host.request("sessions.delete", { key: session.key, agentId: session.agentId, deleteTranscript: true });
+      // Fail closed: without the confirmed row's id the gateway could delete whichever session now
+      // holds this key. Never fall back to an unguarded delete.
+      const expectedSessionId = session.sessionId;
+      if (!expectedSessionId) throw new Error(t("session.deleteMissingIdentity"));
+      await host.request("sessions.delete", { key: session.key, agentId: session.agentId, deleteTranscript: true, expectedSessionId });
       if (!lifecycle.disposed) feed.forgetDeleted(session);
     }),
     onRenameSession: (session, label) => perform(sessionOperationKey(session), async () => {

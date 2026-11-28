@@ -37,6 +37,7 @@ export type MessageKey =
   | "toolbar.expandAll"
   | "catalog.status"
   | "catalog.unavailable"
+  | "catalog.terminal"
   | "catalog.aliasesAvailable"
   | "catalog.aliasesUnavailable"
   | "catalog.close"
@@ -102,6 +103,7 @@ export type MessageKey =
   | "session.archivedTitle"
   | "session.snoozedUntil"
   | "feedback.busy"
+  | "feed.readRequired"
   | "project.editUnsupported"
   | "project.notRegistered"
   | "permission.adminRequired"
@@ -117,6 +119,7 @@ export type MessageKey =
   | "session.delegationsCount.other"
   | "session.delete"
   | "session.deleteConfirm"
+  | "session.deleteMissingIdentity"
   | "session.moreOptions"
   | "session.copyAgentId"
   // Internal tasks divider
@@ -127,6 +130,8 @@ export type MessageKey =
   | "tasks.pruneTitleCount.other"
   | "tasks.pruneTitle"
   | "tasks.pruneConfirm"
+  | "tasks.pruneMissingIdentity"
+  | "tasks.pruneReplaced"
   // Error state
   | "error.title"
   | "error.retry"
@@ -146,6 +151,8 @@ export type MessageKey =
   | "footer.pruneAllConfirm.one"
   | "footer.pruneAllConfirm.other"
   | "footer.noPrunable"
+  | "footer.pruneChanged.one"
+  | "footer.pruneChanged.other"
   // Project modal additions
   | "projectModal.createTitle"
   | "projectModal.newBadge"
@@ -195,6 +202,7 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
     "toolbar.expandAll": "Expand all projects",
     "catalog.status": "Project names: diagnostic",
     "catalog.unavailable": "Could not load projects (projects.list). Will retry on reconnect or refresh.",
+    "catalog.terminal": "Could not load projects (projects.list: {code}). Not retried automatically; refresh after fixing access.",
     "catalog.aliasesAvailable": "Temporary configured name fallback available (labels only).",
     "catalog.aliasesUnavailable": "Temporary name fallback unavailable (project-sidebar.projectAliases).",
     "catalog.close": "Close diagnostic",
@@ -266,6 +274,7 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
     "session.archivedTitle": "Archived",
     "session.snoozedUntil": "Snoozed until {time}",
     "feedback.busy": "Operation in progress…",
+    "feed.readRequired": "Sessions are unavailable: this connection lacks operator.read.",
     "project.editUnsupported": "This OpenClaw version has no safe way to edit registered projects. The existing registration was kept unchanged.",
     "project.notRegistered": "The project is no longer registered; refresh the list.",
     "permission.adminRequired": "Deleting sessions and transcripts requires the operator.admin permission.",
@@ -281,6 +290,7 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
     "session.delegationsCount.other": "{count} delegated",
     "session.delete": "Delete session",
     "session.deleteConfirm": "Confirm?",
+    "session.deleteMissingIdentity": "The session identity could not be verified; nothing was deleted. Refresh and try again.",
     "session.moreOptions": "More options…",
     "session.copyAgentId": "Copy agent ID ({id})",
 
@@ -291,6 +301,8 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
     "tasks.pruneTitleCount.other": "Clean {count} closed tasks",
     "tasks.pruneTitle": "Clean closed tasks",
     "tasks.pruneConfirm": "Delete?",
+    "tasks.pruneMissingIdentity": "identity could not be verified; nothing was deleted",
+    "tasks.pruneReplaced": "replaced after confirmation; nothing was deleted",
 
     "error.title": "Error loading sessions",
     "error.retry": "Retry",
@@ -314,6 +326,8 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
     "footer.pruneAllConfirm.one": "Clean {count} closed task?",
     "footer.pruneAllConfirm.other": "Clean {count} closed tasks?",
     "footer.noPrunable": "No inactive tasks to clean",
+    "footer.pruneChanged.one": "Closed tasks changed: click again to clean {count} task",
+    "footer.pruneChanged.other": "Closed tasks changed: click again to clean {count} tasks",
 
     "empty.noResultsTitle": "No results",
     "empty.noResultsQuery": "No sessions found for \"{query}\"",
@@ -349,6 +363,7 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
     "toolbar.expandAll": "Expandir todos los proyectos",
     "catalog.status": "Nombres de proyectos: diagnóstico",
     "catalog.unavailable": "No se pudieron cargar proyectos (projects.list). Se reintentará al reconectar o actualizar.",
+    "catalog.terminal": "No se pudieron cargar proyectos (projects.list: {code}). Sin reintento automático; actualice tras corregir el acceso.",
     "catalog.aliasesAvailable": "Respaldo temporal de nombres configurados disponible (sólo etiquetas).",
     "catalog.aliasesUnavailable": "Respaldo temporal de nombres no disponible (project-sidebar.projectAliases).",
     "catalog.close": "Cerrar diagnóstico",
@@ -420,6 +435,7 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
     "session.archivedTitle": "Archivada",
     "session.snoozedUntil": "Pospuesta hasta {time}",
     "feedback.busy": "Operación en curso…",
+    "feed.readRequired": "Sesiones no disponibles: esta conexión no tiene operator.read.",
     "project.editUnsupported": "Esta versión de OpenClaw no ofrece edición segura de proyectos registrados. El registro existente se conservó sin cambios.",
     "project.notRegistered": "El proyecto ya no está registrado; actualice la lista.",
     "permission.adminRequired": "Eliminar sesiones y transcripciones requiere permiso operator.admin.",
@@ -435,6 +451,7 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
     "session.delegationsCount.other": "{count} delegadas",
     "session.delete": "Eliminar sesión",
     "session.deleteConfirm": "¿Confirmar?",
+    "session.deleteMissingIdentity": "No se pudo verificar la identidad de la sesión; no se eliminó nada. Actualizá e intentá de nuevo.",
     "session.moreOptions": "Más opciones…",
     "session.copyAgentId": "Copiar ID del agente ({id})",
 
@@ -445,6 +462,8 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
     "tasks.pruneTitleCount.other": "Limpiar {count} tareas cerradas",
     "tasks.pruneTitle": "Limpiar tareas cerradas",
     "tasks.pruneConfirm": "¿Borrar?",
+    "tasks.pruneMissingIdentity": "no se pudo verificar su identidad; no se eliminó nada",
+    "tasks.pruneReplaced": "reemplazada después de la confirmación; no se eliminó nada",
 
     "error.title": "Error al cargar sesiones",
     "error.retry": "Reintentar",
@@ -468,6 +487,8 @@ const MESSAGES: Record<string, Record<MessageKey, string>> = {
     "footer.pruneAllConfirm.one": "¿Limpiar {count} tarea cerrada?",
     "footer.pruneAllConfirm.other": "¿Limpiar {count} tareas cerradas?",
     "footer.noPrunable": "No hay tareas inactivas para limpiar",
+    "footer.pruneChanged.one": "Las tareas cerradas cambiaron: hacé clic de nuevo para limpiar {count} tarea",
+    "footer.pruneChanged.other": "Las tareas cerradas cambiaron: hacé clic de nuevo para limpiar {count} tareas",
 
     "empty.noResultsTitle": "Sin resultados",
     "empty.noResultsQuery": "No se encontraron sesiones para \"{query}\"",

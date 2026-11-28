@@ -61,6 +61,22 @@ test("footer prune all cleans prunable sessions across projects", async () => {
   view.dispose();
 });
 
+test("footer prune requires a new confirmation when a row is replaced under the same key", async () => {
+  dom(); const batches: string[][] = [];
+  const view = makeView({ onPruneSubagents: (rows: any[]) => { batches.push(rows.map(row => row.sessionId)); } });
+  const closed = (sessionId: string) => row("same-key", { createdVia: "spawn", status: "done", sessionId });
+  try {
+    view.updateSessions([closed("old-id")], "", agents);
+    const erase = view.element.querySelector<HTMLButtonElement>(".oc-prune-all-btn")!;
+    erase.click();
+    view.updateSessions([closed("new-id")], "", agents);
+    erase.click(); await tick();
+    assert.deepEqual(batches, [], "a replacement requires its own confirmation");
+    erase.click(); await tick();
+    assert.deepEqual(batches, [["new-id"]]);
+  } finally { view.dispose(); }
+});
+
 test("filter toolbar renders all, active, older, tasks, unread buttons and supports toggle back to all", () => {
   dom();
   const view = makeView();

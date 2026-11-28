@@ -9,10 +9,10 @@ You need **Node.js >= 22.18** (the tests run TypeScript files directly with Node
 ```bash
 git clone https://github.com/cheycron/openclaw-project-sidebar.git project-sidebar
 cd project-sidebar
-npm ci
+npm ci --include=dev
 ```
 
-`npm ci` installs the pinned `openclaw` SDK/CLI as a dev dependency. Its `openclaw` binary is on the `PATH` inside `npm run` scripts, so the scripts use the CLI version the package was built against, which may differ from a globally installed `openclaw`.
+`npm ci --include=dev` installs the pinned `openclaw` SDK/CLI as a dev dependency. Its `openclaw` binary is on the `PATH` inside `npm run` scripts, so the scripts use the CLI version the package was built against, which may differ from a globally installed `openclaw`.
 
 ## Scripts
 
@@ -60,25 +60,43 @@ Fixtures use fictional names only. Keep it that way: no real project names or pa
 
 ## Screenshots
 
-`scripts/screenshots.mjs` bundles the **real** plugin and its **built** stylesheet, mounts them in a simulated Control UI page (dark theme stand-in, rail with the Projects item) and captures `docs/images/*.png` at 2x with headless Chromium. The data is fictional (`scripts/screenshots/demo-data.mjs`).
+`scripts/screenshots.mjs` installs the plugin in a disposable, loopback-only Gateway and captures the **real OpenClaw Control UI** at 2× using Chromium. It seeds fictional projects, agents and sessions, including a delegated task and a scripted conversation. It uses its own state and token; it does not use an existing Gateway or any real workspace data.
 
 ```bash
 npm run build
 npm run screenshots
+
+# Or capture an existing archive without rebuilding:
+SCREENSHOT_ARCHIVE=./project-sidebar.tgz npm run screenshots
 ```
 
-Requirements:
+The script uses the OpenClaw devDependency by default; override it with `OPENCLAW_ENTRY` if needed. It uses Playwright's Chromium or a system Chromium; set `CHROME_PATH` to pick one explicitly. By default, screenshots are written to `docs/images/`; set `SCREENSHOT_OUT_DIR` to review generated files elsewhere before replacing them.
 
-- `playwright-core` (a dev dependency) and a Chromium. The script uses `CHROME_PATH` if set, otherwise the newest Playwright-managed `chromium-*` in `~/.cache/ms-playwright`, otherwise `/usr/local/bin/google-chrome`, `/usr/bin/google-chrome` or `/usr/bin/chromium`.
-- A colour emoji font. The view uses a few emoji (unread 💬, archived 🗄), and headless Chromium on a server often has none, which renders empty boxes. Set `EMOJI_FONT` to the path of a colour emoji font file (for example Twemoji Mozilla's `TwemojiMozilla.ttf`) and it is embedded in the demo page:
+Review each image before committing. Do not use captures from a Gateway with real accounts, projects or conversations.
 
-  ```bash
-  EMOJI_FONT=/path/to/TwemojiMozilla.ttf npm run screenshots
-  ```
+## Browser smoke (disposable Gateway)
 
-  Without it the script warns (`No colour-emoji font found`) and falls back to the Twemoji font of a Playwright-managed Firefox if it finds one.
+`scripts/smoke-gateway.mjs` packs the built plugin, installs it into a throwaway state directory under `/tmp`, starts a loopback-only Gateway with a random token, seeds two fictional git projects and five sessions, runs `scripts/smoke-rail.mjs` in headless Chromium (desktop 1280×860 and a phone viewport) and stops everything it started. It never reads `~/.openclaw` or touches a running Gateway.
 
-Always look at the generated images before committing them.
+```bash
+npm run build
+node scripts/smoke-gateway.mjs > smoke.json                 # devDependency OpenClaw, SMOKE_EXPECT=auto
+
+# Canary or floor: install that OpenClaw into a scratch directory and point the smoke at it.
+mkdir -p /tmp/oc-canary && cd /tmp/oc-canary && echo '{"private":true}' > package.json
+npm install openclaw@2026.12.1-beta.1 --omit=dev && cd -
+OPENCLAW_ENTRY=/tmp/oc-canary/node_modules/openclaw/openclaw.mjs SMOKE_EXPECT=keep-open node scripts/smoke-gateway.mjs
+```
+
+| Variable | Meaning |
+| --- | --- |
+| `OPENCLAW_ENTRY` | `openclaw.mjs` of the OpenClaw under test (default: the devDependency). |
+| `SMOKE_EXPECT` | `collapse` (2026.11.x), `keep-open` (2026.12.1-beta.1), `bridge-page` (2026.10.5, no rail) or `auto`. |
+| `SMOKE_PORT` | loopback port, default `19500`. |
+| `SMOKE_TMPDIR` / `SMOKE_KEEP=1` | parent of the throwaway directory / keep it (logs, report) after the run. |
+| `CHROME_PATH` | Chromium binary; otherwise a Playwright-managed browser or `google-chrome`. |
+
+The JSON report on stdout lists every check, the observed `mode` and any `[project-sidebar]` console notes; the exit code is non-zero on any failure. `scripts/smoke-rail.mjs` alone runs the browser part against a Gateway you already started (`SMOKE_URL`, `SMOKE_TOKEN_FILE`). Logs are redacted; the token is only written to the throwaway directory.
 
 ## Trying it on a local gateway
 
@@ -92,7 +110,7 @@ openclaw plugins enable project-sidebar
 openclaw plugins reload project-sidebar
 ```
 
-`install` may ask you to accept the plugin's declared capabilities (`--accept-capabilities`). To test an exact artifact instead, run `npm run pack -- --out project-sidebar.tgz` and `openclaw plugins install ./project-sidebar.tgz`.
+`install` may ask you to accept the plugin's declared capabilities (`--accept-capabilities`). To test an exact artifact instead, run `npm pack --ignore-scripts` and `openclaw plugins install ./openclaw-plugin-project-sidebar-0.1.0-rc.1.tgz`.
 
 After each rebuild, open the Control UI and use **Plugins → Customize UI → Reload plugin UI** (or reload the page) so the browser picks up the new UI bundle. The gateway entry (`src/index.ts`) is only reloaded by `openclaw plugins reload project-sidebar`.
 

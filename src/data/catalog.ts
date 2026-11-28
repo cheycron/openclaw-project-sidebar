@@ -3,21 +3,53 @@ import { isDead, type Lifecycle } from "../lifecycle.ts";
 import type { RegisteredProject } from "../model/types.ts";
 import { PROJECT_ALIASES_METHOD, parseProjectAliases, type ProjectAliases } from "../project-aliases.ts";
 
-// projects.list can still fail transiently for callers with an authenticated profile (observed on
-// 2026.11.2). Only these two messages are retried, at most twice more: 250 ms, then 750 ms.
+// projects.list can fail transiently while the gateway republishes its session projection or access.
+// Since 2026.11.10 the gateway retries internally and marks the exhausted race as UNAVAILABLE with
+// `retryable: true` (and possibly `retryAfterMs`); that structured metadata decides, but only for UNAVAILABLE or
+// code-less errors: every other gateway code is terminal even if flagged retryable. Older gateways send
+// the same race as UNAVAILABLE without the flag (their clients surface `retryable: false`), so only for
+// UNAVAILABLE (or code-less) errors that are not flagged retryable do the two historical messages still
+// count. Any other gateway code is terminal. At most two more attempts: 250 ms, then 750 ms (or the
+// gateway's hint, capped), cancellable by stop() or an authority change.
 const PROJECT_RETRY_DELAYS_MS = [250, 750] as const;
-const TRANSIENT_PROJECT_ERROR = /Session projection changed while preparing the listing|Project access changed while preparing the listing/;
-const isTransientProjectError = (error: unknown) => TRANSIENT_PROJECT_ERROR.test(error instanceof Error ? error.message : String(error));
+const MAX_RETRY_AFTER_MS = 5000;
+const LEGACY_TRANSIENT_PROJECT_ERROR = /Session projection changed while preparing the listing|Project access changed while preparing the listing/;
+const SAFE_CODE = /^[A-Z][A-Z0-9_]{0,39}$/;
+
+interface GatewayErrorFields { code?: unknown; gatewayCode?: unknown; retryable?: unknown; retryAfterMs?: unknown; message?: unknown }
+
+/** The gateway error code when it is a plain enum-like value; never echoes free text. */
+export function gatewayErrorCode(error: unknown): string | null {
+  const fields = (error && typeof error === "object" ? error : {}) as GatewayErrorFields;
+  const code = fields.gatewayCode ?? fields.code;
+  return typeof code === "string" && SAFE_CODE.test(code) ? code : null;
+}
+
+/** "retry" with an optional delay hint, or "terminal". */
+export function classifyProjectError(error: unknown): { retry: boolean; retryAfterMs?: number } {
+  const fields = (error && typeof error === "object" ? error : {}) as GatewayErrorFields;
+  const retryAfterMs = typeof fields.retryAfterMs === "number" && Number.isFinite(fields.retryAfterMs) && fields.retryAfterMs >= 0
+    ? Math.min(fields.retryAfterMs, MAX_RETRY_AFTER_MS) : undefined;
+  const code = fields.gatewayCode ?? fields.code;
+  // The code decides first: FORBIDDEN, INVALID_REQUEST, ... are terminal even if flagged retryable.
+  if (code !== undefined && code !== "UNAVAILABLE") return { retry: false };
+  if (fields.retryable === true) return { retry: true, retryAfterMs };
+  const message = error instanceof Error ? error.message : typeof fields.message === "string" ? fields.message : String(error);
+  return { retry: LEGACY_TRANSIENT_PROJECT_ERROR.test(message) };
+}
 
 /** Registered projects (projects.list) and temporary display aliases, scoped to the connection authority. */
 export interface Catalog {
   readonly projects: RegisteredProject[];
   readonly projectError: string | null;
+  /** Gateway code of a terminal projects.list failure, or null. */
+  readonly projectErrorCode: string | null;
   readonly aliases: ProjectAliases;
   readonly aliasError: string | null;
   /** Loads whatever is still missing. */
   ensure(): void;
-  fetchProjects(): Promise<void>;
+  /** `manual` also re-asks after a terminal error (automatic triggers do not). */
+  fetchProjects(manual?: boolean): Promise<void>;
   fetchAliases(): Promise<void>;
   /** Invalidates in-flight requests and pending retries. */
   stop(): void;
@@ -31,6 +63,8 @@ export function createCatalog(host: ControlUiHost, lifecycle: Lifecycle, publish
   let projectEpoch = 0;
   let projectAuthority = "";
   let projectsReady = false;
+  let projectTerminal = false;
+  let projectErrorCode: string | null = null;
   let projectAliases: ProjectAliases = {};
   let aliasRequest: Promise<void> | null = null;
   let aliasesReady = false;
@@ -49,6 +83,7 @@ export function createCatalog(host: ControlUiHost, lifecycle: Lifecycle, publish
     projectRequest = null;
     projects = [];
     projectsReady = false;
+    projectTerminal = false;
     projectError = null;
     projectAliases = {};
     aliasRequest = null;
@@ -102,10 +137,11 @@ export function createCatalog(host: ControlUiHost, lifecycle: Lifecycle, publish
     for (let attempt = 0; ; attempt++) {
       try { return await host.request<{ projects: RegisteredProject[] }>("projects.list"); }
       catch (error) {
-        if (!isTransientProjectError(error) || attempt >= PROJECT_RETRY_DELAYS_MS.length) throw error;
-        if (!(await wait(PROJECT_RETRY_DELAYS_MS[attempt]!))) return null;
+        const { retry, retryAfterMs } = classifyProjectError(error);
+        if (!retry || attempt >= PROJECT_RETRY_DELAYS_MS.length) throw error;
+        if (!(await wait(Math.max(PROJECT_RETRY_DELAYS_MS[attempt]!, retryAfterMs ?? 0)))) return null;
         syncProjectAuthority();
-        if (dead() || epoch !== projectEpoch) return null;
+        if (dead() || epoch !== projectEpoch || !host.connection.connected || !host.connection.canRead) return null;
       }
     }
   };
@@ -116,10 +152,11 @@ export function createCatalog(host: ControlUiHost, lifecycle: Lifecycle, publish
       typeof project.displayName !== "string" ||
       (project.repoRoot !== undefined && typeof project.repoRoot !== "string"));
 
-  const fetchProjects = (): Promise<void> => {
+  const fetchProjects = (manual = false): Promise<void> => {
     if (dead()) return Promise.resolve();
     syncProjectAuthority();
     if (!host.connection.connected || !host.connection.canRead) return Promise.resolve();
+    if (projectTerminal && !manual) return Promise.resolve();
     if (projectRequest) return projectRequest;
     const epoch = projectEpoch;
     const task = Promise.resolve().then(() => {
@@ -137,16 +174,24 @@ export function createCatalog(host: ControlUiHost, lifecycle: Lifecycle, publish
         // Labels are useful even when operator.read omits filesystem roots.
         projects = result.projects;
         projectsReady = true;
+        projectTerminal = false;
         projectError = null;
         publish();
-      }).catch(() => {
+      }).catch((error: unknown) => {
         if (dead()) return;
         syncProjectAuthority();
         if (epoch !== projectEpoch) return;
         projectsReady = false;
         // Deliberately do not echo transport errors: they may contain paths or
         // credentials. Keep a controlled, actionable diagnostic until recovery.
-        projectError = "Could not load projects (projects.list). Will retry on reconnect or refresh.";
+        // Only a validated gateway code is shown; a terminal code is not re-requested automatically
+        // within this authority (manual refresh still asks again).
+        const code = gatewayErrorCode(error);
+        projectErrorCode = code;
+        projectTerminal = code !== null && !classifyProjectError(error).retry && code !== "UNAVAILABLE";
+        projectError = projectTerminal
+          ? `Could not load projects (projects.list: ${code}). Use refresh after fixing access.`
+          : "Could not load projects (projects.list). Will retry on reconnect or refresh.";
         publish();
         throw new Error(projectError);
       }).finally(() => { if (projectRequest === task) projectRequest = null; });
@@ -157,12 +202,13 @@ export function createCatalog(host: ControlUiHost, lifecycle: Lifecycle, publish
   return {
     get projects() { return projects; },
     get projectError() { return projectError; },
+    get projectErrorCode() { return projectTerminal ? projectErrorCode : null; },
     get aliases() { return projectAliases; },
     get aliasError() { return aliasError; },
     ensure() {
       if (dead()) return;
       syncProjectAuthority();
-      if (!projectsReady && !projectRequest) void fetchProjects().catch(() => {});
+      if (!projectsReady && !projectRequest && !projectTerminal) void fetchProjects().catch(() => {});
       if (!aliasesReady && !aliasRequest) void fetchAliases();
     },
     fetchProjects,

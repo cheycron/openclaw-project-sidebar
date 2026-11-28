@@ -1,6 +1,7 @@
 import type { ControlUiSession } from "openclaw/plugin-sdk/control-ui";
 import type { SessionItem } from "../../model/types.ts";
 import type { Translator } from "../../i18n.ts";
+import { sessionIdentity } from "../../model/identity.ts";
 import { detectSessionOrigin } from "../../model/origin.ts";
 import { isPrunableSession, isSessionActive } from "../../model/visibility.ts";
 import { SVG_BROOM, SVG_DOWNLOAD, SVG_FOLDER_PLUS, SVG_REFRESH } from "./icons.ts";
@@ -27,6 +28,11 @@ export interface FooterStatsInput {
 const PRUNE_CONFIRM_MS = 3500;
 const FEEDBACK_MS = 3000;
 
+/** Order-independent identity of a prune batch, including the session id each row was confirmed with. */
+function batchSignature(sessions: readonly SessionItem[]): string {
+  return JSON.stringify(sessions.map(session => [sessionIdentity(session), session.sessionId ?? null]).sort());
+}
+
 function iconButton(className: string, icon: string, title: string, ariaLabel: string): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
@@ -46,6 +52,8 @@ export class SidebarFooter {
   private readonly loadMoreBtn: HTMLButtonElement;
   private readonly refreshBtn: HTMLButtonElement;
   private pruneConfirming = false;
+  /** The batch shown when the confirmation started; the second click prunes exactly this. */
+  private pruneBatch: SessionItem[] | null = null;
   private confirmTimer: ReturnType<typeof setTimeout> | null = null;
   private feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -130,32 +138,56 @@ export class SidebarFooter {
     this.confirmTimer = null;
     if (this.feedbackTimer) clearTimeout(this.feedbackTimer);
     this.feedbackTimer = null;
+    this.pruneBatch = null;
     if (!this.pruneConfirming) return;
     this.pruneConfirming = false;
     this.pruneAllBtn.classList.remove("is-confirming");
     this.pruneAllBtn.title = this.deps.t("footer.pruneAll");
   }
 
+  private flashFeedback(message: string): void {
+    const { setFeedback } = this.deps;
+    if (this.feedbackTimer) clearTimeout(this.feedbackTimer);
+    setFeedback(message);
+    this.feedbackTimer = setTimeout(() => { this.feedbackTimer = null; setFeedback(null); }, FEEDBACK_MS);
+  }
+
+  private startPruneConfirmation(batch: SessionItem[]): void {
+    this.pruneConfirming = true;
+    this.pruneBatch = batch;
+    this.pruneAllBtn.classList.add("is-confirming");
+    this.pruneAllBtn.title = this.deps.t("footer.pruneAllConfirm", { count: batch.length });
+    this.confirmTimer = setTimeout(() => this.clearPruneConfirmation(), PRUNE_CONFIRM_MS);
+  }
+
   private async handlePruneClick(): Promise<void> {
     const { t } = this.deps;
     const deps = this.deps;
     const prunable = deps.getPrunable();
-    if (prunable.length === 0) {
-      deps.setFeedback(t("footer.noPrunable"));
-      this.feedbackTimer = setTimeout(() => { this.feedbackTimer = null; deps.setFeedback(null); }, FEEDBACK_MS);
+    const confirmed = this.pruneConfirming ? this.pruneBatch : null;
+    // The list may re-render between both clicks: never prune a batch the user did not confirm.
+    if (confirmed && batchSignature(prunable) !== batchSignature(confirmed)) {
+      this.clearPruneConfirmation();
+      if (prunable.length === 0) {
+        this.flashFeedback(t("footer.noPrunable"));
+        return;
+      }
+      this.startPruneConfirmation(prunable);
+      this.flashFeedback(t("footer.pruneChanged", { count: prunable.length }));
       return;
     }
-    if (!this.pruneConfirming) {
-      this.pruneConfirming = true;
-      this.pruneAllBtn.classList.add("is-confirming");
-      this.pruneAllBtn.title = t("footer.pruneAllConfirm", { count: prunable.length });
-      this.confirmTimer = setTimeout(() => this.clearPruneConfirmation(), PRUNE_CONFIRM_MS);
+    if (prunable.length === 0) {
+      this.flashFeedback(t("footer.noPrunable"));
+      return;
+    }
+    if (!confirmed) {
+      this.startPruneConfirmation(prunable);
       return;
     }
     this.clearPruneConfirmation();
     this.pruneAllBtn.classList.add("is-spinning");
     try {
-      await deps.onPrune(prunable);
+      await deps.onPrune(confirmed);
     } finally {
       this.pruneAllBtn.classList.remove("is-spinning");
     }

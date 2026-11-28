@@ -4,9 +4,29 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] - 2026-11-12
+## [0.1.0-rc.1] - 2026-11-27
 
-First public release.
+First public release candidate (not yet published).
+
+### Changed
+
+- Built and tested against OpenClaw 2026.11.10 (was 2026.11.3); the supported floor stays at 2026.10.5.
+- The session list follows the connection's public authority: losing the connection or `operator.read` clears rows, deleted-row markers and in-flight answers, and regaining it starts a fresh read. A localized notice explains a missing `operator.read`.
+- Project catalogue retries honour the Gateway's `retryable` and `retryAfterMs` (capped at 5 s); permanent errors stop automatic retries until refresh or a connection change, and the toolbar shows a localized message instead of the raw error.
+- Projects rail item: detects hosts that keep an open sidebar open on a repeated Sessions click (2026.12.1-beta.1), keeps focus on Projects, and on mobile uses the rendered navigation toggle and never the back button.
+
+### Fixed
+
+- Session deletion and cleanup require the session identity the operator confirmed. A missing or replaced target is not deleted.
+
+### Added
+
+- `scripts/smoke-gateway.mjs` and `scripts/smoke-rail.mjs`: browser smoke against a throwaway loopback Gateway with fictional data, for the stable, beta and floor releases.
+- GitHub Actions workflow running typecheck, tests, build, manifest check, validate and lint.
+
+## Earlier development
+
+Private development baseline, not a published release.
 
 ### Added
 

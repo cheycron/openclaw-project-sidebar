@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --include=dev
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Generated manifest is up to date
+        run: npx --no-install openclaw plugins build --check
+      - run: npm run validate
+      - run: npx --no-install openclaw plugins lint --json
+      - name: Build left no changes and no whitespace errors
+        run: git diff --exit-code && git diff --check
+
+  smoke:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --include=dev
+      - run: npm run build
+      - name: Browser smoke against a throwaway loopback Gateway (devDependency OpenClaw)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          SMOKE_EXPECT: collapse
+        run: node scripts/smoke-gateway.mjs > smoke.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-report
+          path: smoke.json
+          if-no-files-found: ignore
+
+  # Non-blocking canary: the same checks against the next OpenClaw beta. The stable gates above are unchanged;
+  # this lane only reports drift. Reproduce locally (the lockfile and package.json stay untouched):
+  #   npm ci --include=dev && npm install --no-save --no-package-lock openclaw@beta && npm run typecheck && npm test && npm run build && npm run validate
+  canary-beta:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    env:
+      OPENCLAW_CANARY: beta
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --include=dev
+      - name: Install OpenClaw ${{ env.OPENCLAW_CANARY }} without touching the lockfile
+        run: |
+          npm install --no-save --no-package-lock "openclaw@${OPENCLAW_CANARY}"
+          node -p "'openclaw ' + JSON.parse(require('node:fs').readFileSync('node_modules/openclaw/package.json', 'utf8')).version" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run validate
+      - name: Canary left tracked files untouched
+        run: git diff --exit-code -- package.json package-lock.json
