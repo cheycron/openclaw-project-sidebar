@@ -4,9 +4,14 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0-rc.1] - 2026-11-27
+## [0.1.0-rc.1] - 2026-11-28
 
-First public release candidate (not yet published).
+First release candidate. The plugin is not yet published on ClawHub.
+
+### Fixed
+
+- A human-created session linked to its agent's main session for navigation now stays a direct conversation. It no longer appears under Tasks or qualifies for subagent cleanup; real delegations still nest under their parent.
+- Session deletion and cleanup require the session identity the operator confirmed. A missing or replaced target is not deleted.
 
 ### Changed
 
@@ -14,10 +19,7 @@ First public release candidate (not yet published).
 - The session list follows the connection's public authority: losing the connection or `operator.read` clears rows, deleted-row markers and in-flight answers, and regaining it starts a fresh read. A localized notice explains a missing `operator.read`.
 - Project catalogue retries honour the Gateway's `retryable` and `retryAfterMs` (capped at 5 s); permanent errors stop automatic retries until refresh or a connection change, and the toolbar shows a localized message instead of the raw error.
 - Projects rail item: detects hosts that keep an open sidebar open on a repeated Sessions click (2026.12.1-beta.1), keeps focus on Projects, and on mobile uses the rendered navigation toggle and never the back button.
-
-### Fixed
-
-- Session deletion and cleanup require the session identity the operator confirmed. A missing or replaced target is not deleted.
+- The documentation explains the personal workflow behind the plugin, and the README shows real Control UI captures with fictional data.
 
 ### Added
 

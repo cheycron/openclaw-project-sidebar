@@ -138,8 +138,13 @@ async function capture(base) {
     // (a) overview: project view next to a real conversation, with its delegated child session expanded.
     await row("Redesign checkout flow").locator(".oc-session-select").click();
     await page.getByText("Checkout redesign: plan agreed").waitFor({ timeout: 20_000 });
-    await row("Redesign checkout flow").locator(".oc-delegation-btn").click();
-    await page.waitForSelector('.oc-session-card:has-text("Audit payment form a11y")');
+    const project = page.locator(".oc-project-card").filter({ has: page.getByText("Aurora Web", { exact: true }) });
+    const rootRow = project.locator(".oc-session-card.is-direct.is-root").filter({ hasText: "Redesign checkout flow" });
+    await rootRow.locator(".oc-delegation-btn").click();
+    await project.locator(".oc-session-children .oc-session-card.is-delegation").filter({ hasText: "Audit payment form a11y" }).waitFor();
+    if (await page.locator(".oc-project-sidebar .oc-session-card.is-root.is-internal").count()) {
+      throw new Error("Demo conversations must render as direct sessions, not root tasks");
+    }
     await shot("overview.png");
 
     // (b) search: titles, agents and last-message text.

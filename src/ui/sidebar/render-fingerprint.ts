@@ -11,7 +11,7 @@ export function visualSessionProjection(sessions: readonly ControlUiSession[], n
       s.key, s.agentId, s.label, s.derivedTitle, s.displayName, s.color, s.status,
       s.hasActiveRun, s.unread, s.pinned, s.projectId, s.worktree?.repoRoot, s.repository?.url,
       s.sessionRoot, s.spawnedCwd, s.workspaceDir, s.id, s.sessionId,
-      s.createdVia, s.spawnedBy, s.parentSessionKey, s.parentSessionId, s.subagentRole,
+      s.createdVia, s.spawnedBy, s.parentSessionKey, s.parentSessionId, s.subagentRole, s.spawnDepth,
       s.isBackground, s.createdActor?.type, s.lastActivityAt, s.updatedAt,
       searching ? [s.lastMessagePreview, s.lastMessage, s.lastMessageText] : null];
   });

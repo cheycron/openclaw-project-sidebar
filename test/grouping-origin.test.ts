@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { ControlUiSession } from "openclaw/plugin-sdk/control-ui";
 import { detectSessionOrigin } from "../src/model/origin.ts";
+import { createSessionIndex } from "../src/model/session-index.ts";
+import { isPrunableSession } from "../src/model/visibility.ts";
 
 test("detectSessionOrigin categorization", () => {
   // Direct human operator chat
@@ -55,4 +57,28 @@ test("detectSessionOrigin categorization", () => {
 test("explicit cron and system provenance stays excluded despite parent metadata", () => {
   assert.equal(detectSessionOrigin({ key: "cron", createdVia: "cron", spawnedBy: "parent" } as ControlUiSession).kind, "cron");
   assert.equal(detectSessionOrigin({ key: "system", createdVia: "internal", parentSessionKey: "parent" } as ControlUiSession).kind, "system");
+});
+
+test("an operator root linked to its same-agent main for navigation is neither nested nor prunable", () => {
+  const main: ControlUiSession = { key: "agent:nova:main", agentId: "nova", kind: "direct" };
+  const root: ControlUiSession = {
+    key: "agent:nova:dashboard:project", agentId: "nova", kind: "direct", status: "done",
+    parentSessionKey: main.key, spawnDepth: 0, createdVia: "operator",
+    createdActor: { type: "human", id: "fictional-owner", identity: { type: "profile", id: "fictional-owner" } },
+  };
+  const child = { ...root, key: "agent:pixel:dashboard:delegate", agentId: "pixel", parentSessionKey: root.key, spawnDepth: 1 } as ControlUiSession;
+  const spawned = { ...root, key: "agent:nova:subagent:task", createdVia: "spawn" } as ControlUiSession;
+  const nested = { ...root, key: "agent:nova:dashboard:child", spawnDepth: 1 } as ControlUiSession;
+  const otherParent = { ...root, key: "agent:nova:dashboard:linked", parentSessionKey: root.key } as ControlUiSession;
+  const index = createSessionIndex([main, root, child, spawned, nested, otherParent]);
+
+  assert.equal(detectSessionOrigin(root).kind, "direct");
+  assert.equal(index.resolveParent(root), undefined);
+  assert.equal(isPrunableSession({ ...root, originKind: detectSessionOrigin(root).kind }), false);
+  assert.equal(index.resolveRootSession(child), root);
+  assert.equal(index.resolveParent(spawned), main);
+  for (const row of [child, spawned, nested, otherParent]) {
+    assert.equal(detectSessionOrigin(row).kind, "subagent");
+    assert.equal(isPrunableSession({ ...row, originKind: detectSessionOrigin(row).kind }), true);
+  }
 });

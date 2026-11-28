@@ -1,26 +1,28 @@
 # Project Sidebar for OpenClaw
 
-A project-first session sidebar for the OpenClaw Control UI: your sessions grouped by project, with the agent, activity and subagents visible at a glance.
+A project-first session sidebar for the OpenClaw Control UI.
 
-![Project Sidebar: sessions grouped by project in the OpenClaw Control UI](docs/images/overview.png)
+## Why I built it
+
+I built Project Sidebar to make it easier to work with my own agents in OpenClaw. I use them a lot for software development, but not everything I do with them belongs to a codebase. When I switch back to a project, I want to see which conversations are still active, who I was working with, and what they delegated, without piecing it together from the global session list.
+
+So I made a view that starts with **project → conversations with agents → delegated subagents**. It lets me pick up the right conversation without changing the rest of OpenClaw: chat, composer and transcript stay native. It fits the way I work, and I'm sharing it in case it's useful to someone with a similar workflow.
+
+![Project Sidebar: a project with its agent conversations and an expanded delegated subagent in the OpenClaw Control UI](docs/images/overview.png)
 
 *Captured in the real OpenClaw Control UI (2026.11.10), with fictional projects, agents and sessions.*
 
-## Why
-
-OpenClaw's native session list is organised by session. Once several agents work on several codebases, the question you actually ask is "what is going on in project X?". This plugin replaces the `session-list` surface with a view organised by **project → sessions**, so a project's conversations, running agents and delegated subagents sit together. Chat, composer and transcript stay native.
-
 ## Features
 
-- **Projects first.** Sessions are grouped by registered project, repository, worktree or workspace. Identity comes from the explicit `projectId`, then the project registry, then paths, so two projects with the same name never merge.
+- **Projects first.** Sessions use their registered project or the best available repository, worktree or workspace metadata. Project names are labels, not grouping keys. Conversations without a project can still be reached under **Agents**.
 - **Live activity.** Running sessions, unread markers and per-project counters update from the host's own session feed.
 - **Delegation trees.** Subagents nest under the session that spawned them and can be collapsed.
 - **Search and filters.** Search titles, agents and last-message text; filter by active, older, unread or internal tasks; filter by agent from the agent rail.
-- **Archived and snoozed sessions** are hidden by default, as in the native list, and can be shown dimmed with one toggle. They never count as active or unread.
-- **Actions.** Create a session in a project with a chosen agent, rename, pin, colour, copy IDs and delete the session and its transcript (with confirmation and `operator.admin`). *Clean up* removes finished subagent sessions, re-checking each one before deleting.
-- **Project registry.** Register and unregister projects from the footer or a project's menu.
+- **Archived and snoozed sessions** are hidden by default, except for the open conversation. A toggle shows them dimmed; they do not count as active or unread.
+- **Actions.** Start a session with a chosen agent, rename, pin, colour or copy IDs. Deleting a session and its transcript, including through *Clean up* for finished subagent sessions, requires `operator.admin` and confirmation. If the confirmed session cannot be verified, it is not deleted.
+- **Project registry.** Register and unregister projects from the footer or a project's menu with `operator.admin`.
 - **English and Spanish** UI (follows the host locale).
-- **Isolated.** While the project view is not on screen the plugin adds no DOM, styles, requests, timers or listeners to the native list.
+- **Optional.** The plugin's list fetching and rendering stop when the project view is off-screen. The **Projects** button stays available.
 
 | Search in Projects | Session actions |
 | --- | --- |
@@ -28,7 +30,7 @@ OpenClaw's native session list is organised by session. Once several agents work
 
 ## The Projects button
 
-OpenClaw starts with its **native list**. The plugin never replaces it on its own; it adds a pinned **Projects** item to the sidebar rail (once per browser profile; if you unpin it, it stays unpinned). The button toggles between the native list and the project view, and respects whether the sidebar is open or closed:
+On a fresh browser profile, OpenClaw starts with its **native list**. The plugin pins **Projects** to the sidebar rail once; if you unpin it, it stays unpinned. On the tested 2026.11.10 desktop layout, the two buttons behave as follows:
 
 | Sidebar | Showing | Click **Projects** | Click **Sessions** |
 | --- | --- | --- | --- |
@@ -44,12 +46,11 @@ If the host's rail markup cannot be found, the button falls back to a small brid
 
 ## Requirements and compatibility
 
-- OpenClaw **>= 2026.10.5** (the first release whose SDK exposes `excludeDock` and `displayName` for `sessions.create`).
-- **Built against 2026.11.10** and smoke-tested in a real, disposable Control UI (desktop and mobile layouts) on:
+- OpenClaw **>= 2026.10.5** is the declared minimum. The plugin is built against **2026.11.10**. Browser smoke tests in disposable Gateways cover these versions, not every release in the range:
   - **2026.11.10** (stable): the matrix above.
   - **2026.12.1-beta.1**: the keep-open behaviour described above.
   - **2026.10.5** (the floor): this release has no Sessions rail, so Projects uses the bridge page. Native UI from user-installed plugins is off by default there: enable **Settings → Labs → Custom plugin UI** (`gateway.controlUi.experimental.customPlugins: true`).
-- Node.js >= 22.18 to run the unit tests. Building, validating and the smoke tests run the `openclaw` CLI, which needs Node.js >= 24.16.
+- Node.js **22.18+** can run the unit tests. For the full setup, use **Node.js 24.16+ on the 24.x line** as in CI. The pinned OpenClaw CLI also declares support for 26.1+.
 
 The Control UI plugin APIs are experimental: other versions need re-validation.
 
@@ -62,13 +63,13 @@ git clone https://github.com/cheycron/openclaw-project-sidebar.git
 cd openclaw-project-sidebar
 npm ci --include=dev
 npm run build                      # type-checks, then runs `openclaw plugins build`
-openclaw plugins validate --json   # optional sanity check
+npm run validate                    # optional sanity check using the pinned CLI
 
 # Option A: install from this folder (use --link to keep using your working copy)
 openclaw plugins install .
 # Option B: pack an exact artifact, then install it
-npm pack --ignore-scripts
-openclaw plugins install ./openclaw-plugin-project-sidebar-0.1.0-rc.1.tgz
+openclaw plugins pack --out project-sidebar.tgz
+openclaw plugins install ./project-sidebar.tgz
 
 openclaw plugins enable project-sidebar     # if it is not enabled yet
 openclaw plugins reload project-sidebar     # on a running gateway
@@ -76,11 +77,11 @@ openclaw plugins reload project-sidebar     # on a running gateway
 
 `install` may ask you to accept the plugin's declared capabilities (`--accept-capabilities`). After updating the plugin, use **Plugins → Customize UI → Reload plugin UI** (or reload the page) to pick up the new UI bundle.
 
-To return to the original list, choose **Plugins → Customize UI → Built-in**. To remove the plugin, run `openclaw plugins uninstall project-sidebar`.
+To switch back without uninstalling, click **Sessions** or choose **Plugins → Customize UI → Built-in**. To remove the plugin, run `openclaw plugins uninstall project-sidebar`.
 
 ## Configuration
 
-There is one optional setting, `projectAliases`: display names for projects, keyed by project ID, used only when the gateway's `projects.list` fails and the plugin cannot read the registry's names.
+There is one optional setting, `projectAliases`: fallback display names keyed by project ID. They are used when no registry name is available, for example when `projects.list` fails.
 
 ```json
 {
@@ -103,17 +104,14 @@ Rules: up to 256 entries; IDs are 1–128 ASCII letters, digits or `._-` (starti
 
 ## Honest limitations
 
-This is a personal plugin that works for me. It is not perfect and it comes with **no support guarantee**.
-
 - **Experimental APIs.** The Control UI plugin API is experimental. A new OpenClaw release can break the plugin or change how it looks.
 - **The rail button uses a DOM bridge.** The public SDK exposes neither the sidebar's open/closed state nor a way to toggle it, so the Projects button reads the host's rail markup (`[data-navigation-view]`, `aria-pressed`) and clicks the host's own Sessions button. That markup is not public and may change with any update. When it is not found the plugin warns once and degrades to the bridge page: clicking Projects navigates to a tiny page that toggles the view and goes back.
 - **Customize UI → Built-in.** The host does not tell the plugin when you choose *Built-in* there, so the saved preference can say "project view" until you next use the Projects button.
-- **One setup.** It has only been tried on one machine and one gateway, with a modest number of sessions. Real-gateway behaviour with other permission setups, avatars and heavy concurrency is unverified.
-- **Mobile is barely tested.** The drawer layout is checked in a headless browser at phone size, but has had little real-device use.
-- **Permission changes with the same flags.** The session list is cleared and re-read whenever the connection or its public permission flags (`canRead`, `canWrite`, `canGrant`, `canAdmin`) change. The SDK exposes no connection identity, so a switch to another login with exactly the same flags cannot be noticed; reload the page after switching accounts. Without `operator.read` the list stays empty and says so.
+- **Test coverage.** I use it on my own setup. The browser smoke tests use a small fictional dataset; other deployment setups and heavy concurrency are not part of that coverage. Mobile checks use a phone-sized browser viewport, not a real device.
+- **Permission changes with the same flags.** Disconnecting or losing `operator.read` clears cached rows; other observable permission changes trigger a fresh read. The SDK does not expose a connection identity, so reload after switching accounts, especially when both have the same permissions. If OpenClaw still mounts the view without `operator.read`, it displays a notice instead of sessions.
 - **Transient errors.** The project catalogue retries transient Gateway errors twice (honouring `retryAfterMs` up to 5 s). Permanent errors are shown in the toolbar and not retried until you press refresh or the connection changes.
 - **Large histories.** There is no virtualisation. *Load more* re-queries the whole loaded prefix in blocks of 1000.
-- **Support.** Issues and ideas are welcome, but there is no promise of fixes or timelines.
+- **Support.** This is a personal project. Feedback is welcome, but I don't promise fixes or timelines.
 
 ## Documentation
 

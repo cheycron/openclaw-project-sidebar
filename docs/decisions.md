@@ -1,14 +1,14 @@
 # Decisions
 
-Short architecture decision records. Each one states the context, the decision and what it costs. The architecture itself is in [architecture.md](architecture.md).
+These decisions explain which parts of [the original workflow](../README.md#why-i-built-it) the plugin supports and which parts it leaves to OpenClaw. The implementation is described in [architecture.md](architecture.md).
 
 ## 1. Native first
 
-**Context.** A plugin that replaces a core surface can surprise users, and a broken replacement leaves them without a session list.
+**Context.** The project view is useful when returning to work with several agents. The native list is still useful when finding a recent session across all projects. Neither should get in the way of the other.
 
 **Decision.** OpenClaw's own list is the default. The project view is an explicit choice, remembered per browser profile (`oc_project_sidebar_projects_active`, default `false`). `registerReplacement` is always called, but `selectReplacement` only runs when that preference is `true`, so a choice made in the host (for example in Customize UI) is never overridden. A permanent **Projects** item in the sidebar rail switches between the two. While the project view is not on screen the plugin adds no DOM, styles, requests, timers or list listeners.
 
-**Consequences.** The plugin is opt-in and safe to leave installed. The host does not report when the user picks *Built-in* in Customize UI, so the saved preference can lag behind until the next click on Projects.
+**Consequences.** Using Projects is optional; it is not a migration away from the native list. The host does not report when the user picks *Built-in* in Customize UI, so the saved preference can lag behind until the next click on Projects.
 
 ## 2. A DOM bridge for the rail button
 
@@ -47,8 +47,16 @@ Short architecture decision records. Each one states the context, the decision a
 
 ## 6. No fixed catalog of agent roles
 
-**Context.** Agents differ between installations. A built-in list of roles, names or avatars would be wrong for most users, and would embed one setup into a public plugin.
+**Context.** The plugin grew out of one person's setup, but the view does not need that person's agents, roles or avatars to be useful elsewhere. Software development is one use case, not an assumed role catalog.
 
-**Decision.** Agents come from `host.agents.rows` and from what each session carries. Role and specialty text is parsed from the agent's own description when present (`agent-descriptions.ts`); avatars and colours come from the host. Sessions of agents the host does not list still render, with a name derived from the agent ID. Nothing is hardcoded, including origins and default agents.
+**Decision.** Agents come from `host.agents.rows` and from what each session carries. Role and specialty text is parsed from the agent's own description when present (`agent-descriptions.ts`); avatars and colours come from the host. Sessions of agents the host does not list still render, with a name derived from the agent ID. The plugin ships no roster of named agents or declared roles.
 
-**Consequences.** The view adapts to any set of agents with no configuration; agents without a description simply show no role.
+**Consequences.** The view does not require its own agent configuration. Agents without a description simply show no role.
+
+## 7. Keep navigation links out of delegation trees
+
+**Context.** A project card should show the conversations the operator can return to, with delegated work under the conversation that started it. On 2026.11.10, `sessions.list` can report the same agent's main session as the navigation parent of a human-created conversation (`spawnDepth: 0`). A parent key alone made these conversations look like tasks.
+
+**Decision.** Ignore that navigation link for ancestry and origin classification when the row has operator/human provenance and no other delegation markers. Real delegations still nest under their parent; the **Tasks** divider is reserved for internal roots that the view cannot show under a direct conversation.
+
+**Consequences.** Direct conversations remain project roots and are not eligible for subagent cleanup. If the identifying metadata is absent, the exception does not apply. The regression test and screenshot harness cover the observed row shape and its visible result.

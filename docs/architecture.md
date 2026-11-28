@@ -1,8 +1,8 @@
 # Architecture
 
-Project Sidebar is a Control UI plugin for OpenClaw. It replaces the `session-list` surface with a view organised as **project → sessions**, and leaves everything else (chat, composer, transcript, the rest of the sidebar) to the host.
+Project Sidebar adds a view for returning to work in progress with several agents, whether or not the work belongs to a codebase. When selected, it replaces only OpenClaw's `session-list` surface. A project card shows conversations with their agent names; delegated sessions expand under the conversation that spawned them. The separate **Agents** group holds agent workspaces, so a conversation does not need a registered project to stay reachable.
 
-This document describes the code as it is. For the reasons behind the main choices see [decisions.md](decisions.md).
+See [the workflow behind the plugin](../README.md#why-i-built-it) for its motivation and [decisions.md](decisions.md) for the trade-offs behind it.
 
 ## Two entry points
 
@@ -34,9 +34,9 @@ src/
 
 Pure functions over `ControlUiSession[]`. `grouping.ts` is the pipeline:
 
-1. `session-index.ts` indexes ancestry (parents, roots) so hidden rows still give their children a project.
+1. `session-index.ts` indexes delegation ancestry (parents, roots) so hidden rows can still give their children project context. It ignores the Gateway's navigation-only link from an operator-created root to the same agent's main session (see [ADR 7](decisions.md#7-keep-navigation-links-out-of-delegation-trees)).
 2. `visibility.ts` drops archived and snoozed ("dormant") rows unless the filter or the open conversation keeps them.
-3. `project-inference.ts` decides which project a root session belongs to, in this order: explicit `projectId`, registered project by path, `repoRoot`, repository URL, `workspaceDir`, then a general bucket. `project-paths.ts` holds the path helpers; `identity.ts` builds the `(agentId, key)` identity used everywhere.
+3. `project-inference.ts` resolves the project in this order: explicit `projectId`, registered project by path, worktree `repoRoot`, repository URL, `workspaceDir`, then the agent or **General**. `project-paths.ts` holds the path helpers; `identity.ts` builds the `(agentId, key)` identity used everywhere.
 4. `session-item.ts` builds one display item per session; `origin.ts` classifies direct, channel, cron, system and subagent sessions.
 5. `project-tree.ts` buckets items into projects and links delegation trees (parent cycles are broken so no row is lost).
 6. `filtering.ts` applies text, status and agent filters while keeping branch context; `sorting.ts` orders sessions and projects.
@@ -53,7 +53,7 @@ Pure functions over `ControlUiSession[]`. `grouping.ts` is the pipeline:
 ### `actions/`: mutations
 
 - `operations.ts` runs at most one mutation per target key, keeps failures visible until the next action and always refreshes afterwards, even after a partial success.
-- `sidebar-options.ts` is the bridge between the view and the host: open a session, create a session (`sessions.create` with `displayName`, never `label`), rename, pin, colour, delete (with `deleteTranscript`), prune finished subagents, register/unregister projects. Prune re-reads each candidate with `sessions.list` and sends `expectedSessionId` / `expectedSessionUpdatedAt` so a changed row is skipped, not deleted.
+- `sidebar-options.ts` connects the view's explicit actions to the host: open or create a session (`sessions.create` with `displayName`, never `label`), rename, pin, colour, delete, clean up finished subagents, or change project registration. A confirmed delete requires `operator.admin` and sends `deleteTranscript` and `expectedSessionId`. Cleanup also re-reads each candidate with `sessions.list`, checks eligibility and sends `expectedSessionUpdatedAt` to guard against changes after that read.
 
 ### `ui/`: the view
 
@@ -137,7 +137,7 @@ dispose (activation ends)      stopWork(), unregister everything, dispose the vi
 
 The plugin is built so that the native session list is untouched unless the user chose the project view.
 
-- **Native first.** The default is the host's own list. `selectReplacement` is never called unless the saved preference is "project view", so a choice made in the host (for example in Customize UI) is not overridden.
+- **Native first.** On activation the default is the host's own list; the plugin only restores its replacement if the browser profile previously enabled the project view. OpenClaw's **Customize UI** can switch the active view without uninstalling the plugin.
 - **Nothing runs while idle.** With the project view not mounted and presented there is no plugin DOM in the list, no stylesheet effect, no request, no observer, no timer and no list listener. The only things alive are the navigation item, its page and one delegated `click` listener for the rail bridge.
 - **CSS cannot leak.** Every selector that could match a host element carries `:has(.oc-project-sidebar[data-presented="true"])`. Custom properties are defined on the plugin's own elements, never on `:root`. `test/css-isolation.test.ts` checks every selector of the stylesheet.
 - **No host mutation.** The plugin never adds classes or inline styles to host elements, with one reversible exception in the rail bridge (below).
@@ -145,7 +145,7 @@ The plugin is built so that the native session list is untouched unless the user
 
 ## The rail bridge
 
-**Problem.** The Projects button should behave like a rail view: open when closed, switch when another view is shown, close when already showing. The SDK exposes neither the sidebar's open/closed state nor a way to toggle it, and a navigation item can only navigate to a page.
+**Problem.** Switching between project work and the native list should feel like switching rail views. The SDK exposes neither the sidebar's open/closed state nor a way to toggle it, and a navigation item can only navigate to a page.
 
 **Mechanism** (`toggle/rail-bridge.ts`). One capture-phase `click` listener on `document`:
 

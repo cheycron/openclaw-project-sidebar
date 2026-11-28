@@ -1,5 +1,6 @@
 import type { ControlUiSession } from "openclaw/plugin-sdk/control-ui";
 import { sessionIdentity } from "./identity.ts";
+import { hasOperatorNavigationParent } from "./origin.ts";
 
 /** Parent and root resolution over a snapshot of sessions (hidden rows stay indexed). */
 export interface SessionIndex {
@@ -34,6 +35,7 @@ export function createSessionIndex(sessions: readonly ControlUiSession[]): Sessi
 
   // Same-agent raw keys are scoped; cross-agent references resolve only if unambiguous.
   function resolveParent(session: ControlUiSession): ControlUiSession | undefined {
+    if (hasOperatorNavigationParent(session)) return undefined;
     for (const ref of [session.parentSessionKey, session.parentSessionId, session.spawnedBy]) {
       if (!ref) continue;
       const matchById = byId.get(ref);
